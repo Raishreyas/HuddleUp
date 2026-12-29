@@ -56,8 +56,8 @@ export function ControlBar({
   onLeaveMeeting,
 }: ControlBarProps) {
   return (
-    <div className="flex items-center justify-center py-2 z-20">
-      <div className="flex items-center gap-3 bg-slate-900/90 border border-slate-800 px-6 py-3 rounded-2xl backdrop-blur-md shadow-2xl">
+    <div className="flex items-center justify-center py-1 sm:py-2 z-20 w-full">
+      <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 bg-slate-900/90 border border-slate-800 px-3 sm:px-6 py-2 sm:py-3 rounded-2xl backdrop-blur-md shadow-2xl max-w-full">
         {/* Audio Toggle */}
         <Button
           onClick={onToggleAudio}

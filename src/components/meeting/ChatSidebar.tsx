@@ -26,7 +26,7 @@ export function ChatSidebar({
   chatBottomRef,
 }: ChatSidebarProps) {
   return (
-    <div className="w-80 h-full bg-slate-900 border-l border-slate-800 flex flex-col justify-between z-40 animate-slide-in">
+    <div className="fixed inset-0 w-full md:static md:w-80 h-full bg-slate-900 md:border-l border-slate-800 flex flex-col justify-between z-40 animate-slide-in">
       <div className="p-4 border-b border-slate-850 flex items-center justify-between">
         <h3 className="font-bold text-sm text-slate-100 flex items-center gap-1.5">
           <MessageSquare className="h-4 w-4 text-blue-500" />

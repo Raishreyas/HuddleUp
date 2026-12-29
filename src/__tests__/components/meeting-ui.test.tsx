@@ -92,6 +92,49 @@ describe("VideoGrid", () => {
     expect(screen.getByText("Jane Doe (Self)")).toBeInTheDocument();
     expect(screen.getByText("JD")).toBeInTheDocument();
   });
+
+  it("renders CameraOffTile initials when a published camera track is muted (camera toggled off after being on)", () => {
+    const selfTrack = {
+      participant: {
+        identity: "local-1",
+        name: "Jane Doe",
+        isMicrophoneEnabled: true,
+        isCameraEnabled: false,
+      },
+      publication: {
+        trackSid: "track-local-1",
+        isMuted: true,
+      },
+      source: "camera",
+    } as unknown as TrackReferenceOrPlaceholder;
+
+    const mutedRemote = {
+      participant: {
+        identity: "remote-1",
+        name: "Sam Wilson",
+        isMicrophoneEnabled: true,
+        isCameraEnabled: false,
+      },
+      publication: {
+        trackSid: "track-remote-1",
+        isMuted: true,
+      },
+      source: "camera",
+    } as unknown as TrackReferenceOrPlaceholder;
+
+    render(
+      <VideoGrid
+        cameraTracks={[selfTrack, mutedRemote]}
+        screenShareTracks={[]}
+        localIdentity="local-1"
+        userName="Jane Doe"
+      />
+    );
+
+    expect(screen.queryByTestId("video-track")).not.toBeInTheDocument();
+    expect(screen.getByText("SW")).toBeInTheDocument();
+    expect(screen.getByText("JD")).toBeInTheDocument();
+  });
 });
 
 describe("ControlBar", () => {

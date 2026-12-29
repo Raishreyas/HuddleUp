@@ -591,9 +591,9 @@ function MeetingLayout({
 
   return (
     <div className="flex-1 flex flex-row relative h-full w-full overflow-hidden">
-      <div className="flex-1 flex flex-col h-full bg-slate-950 p-4 relative justify-between gap-4">
-        <div className="flex items-center justify-between bg-slate-900/60 border border-slate-900 px-4 py-2.5 rounded-xl backdrop-blur-sm z-20">
-          <div className="flex items-center gap-3">
+      <div className="flex-1 min-w-0 flex flex-col h-full bg-slate-950 p-2 sm:p-4 relative justify-between gap-2 sm:gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/60 border border-slate-900 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl backdrop-blur-sm z-20">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
             <span className="font-bold text-sm text-slate-100 flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
               Room ID: {roomId.substring(0, 8)}...
