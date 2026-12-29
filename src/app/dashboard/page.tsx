@@ -215,7 +215,7 @@ export default async function DashboardPage() {
                           room.recordings.map((recording) => (
                             <a
                               key={recording.id}
-                              href={recording.r2Url}
+                              href={`/api/recordings/${recording.id}/url`}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold border border-emerald-500/20 transition-colors"

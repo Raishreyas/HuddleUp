@@ -58,9 +58,27 @@ export default function ScheduleModal() {
       }
 
       const data = await response.json();
+      const delivery = data.inviteDelivery as
+        | { status?: string; sentCount?: number; failedEmails?: string[] }
+        | undefined;
+      const hasInvitees = Boolean(formData.inviteeEmails.trim());
+
+      let description = "Your meeting has been successfully scheduled.";
+      if (delivery?.status === "sent") {
+        description = `Your meeting is scheduled and calendar invites were sent to ${delivery.sentCount ?? 0} invitee(s).`;
+      } else if (delivery?.status === "partial") {
+        const failedList = (delivery.failedEmails ?? []).join(", ");
+        description = `Meeting scheduled. Sent ${delivery.sentCount ?? 0} invite(s); failed for: ${failedList}.`;
+      } else if (delivery?.status === "failed") {
+        description = "Meeting scheduled, but email invites could not be delivered.";
+      } else if (delivery?.status === "skipped" && hasInvitees) {
+        description =
+          "Meeting scheduled. Email invites were skipped (email delivery not configured).";
+      }
+
       toast({
         title: "Meeting Scheduled!",
-        description: "Your meeting has been successfully scheduled.",
+        description,
         variant: "success",
       });
       setOpen(false);

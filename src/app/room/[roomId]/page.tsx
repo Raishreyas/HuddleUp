@@ -54,12 +54,22 @@ export default async function RoomPage({ params }: PageProps) {
     redirect(`/room/${roomId}/lobby`);
   }
 
-  // If host and no participant record yet, create one
+  // If host and no participant record yet, upsert atomically to prevent concurrent race conditions
   if (isHost && !participant) {
-    await db.participant.create({
-      data: {
+    await db.participant.upsert({
+      where: {
+        roomId_userId: {
+          roomId,
+          userId: user.clerkId,
+        },
+      },
+      create: {
         roomId,
         userId: user.clerkId,
+        role: "host",
+        status: "admitted",
+      },
+      update: {
         role: "host",
         status: "admitted",
       },

@@ -40,7 +40,15 @@ export async function POST(request: Request) {
       },
     });
 
-    const tokenMap: Record<string, { token: string; roomName: string; userName: string }> = {};
+    const tokenMap: Record<
+      string,
+      {
+        token: string;
+        roomName: string;
+        livekitRoomName: string;
+        userName: string;
+      }
+    > = {};
 
     const apiKey = process.env.LIVEKIT_API_KEY!;
     const apiSecret = process.env.LIVEKIT_API_SECRET!;
@@ -99,6 +107,7 @@ export async function POST(request: Request) {
           tokenMap[clerkId] = {
             token,
             roomName: roomConfig.name,
+            livekitRoomName,
             userName: mainPart.user.name,
           };
         }

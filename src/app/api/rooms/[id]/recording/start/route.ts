@@ -2,7 +2,12 @@ export const dynamic = "force-dynamic";
 
 
 import { NextResponse } from "next/server";
-import { EgressClient, EncodedFileType } from "livekit-server-sdk";
+import {
+  EgressClient,
+  EncodedFileOutput,
+  EncodedFileType,
+  S3Upload,
+} from "livekit-server-sdk";
 import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
 
@@ -68,45 +73,43 @@ export async function POST(
     // Start LiveKit Egress
     const egressClient = new EgressClient(wsUrl, apiKey, apiSecret);
     const filename = `recordings/${roomId}-${Date.now()}.mp4`;
-    const r2Url = `https://${r2Bucket}.${r2AccountId}.r2.cloudflarestorage.com/${filename}`;
 
     const info = await egressClient.startRoomCompositeEgress(roomId, {
-      file: {
+      file: new EncodedFileOutput({
         fileType: EncodedFileType.MP4,
         filepath: filename,
         disableManifest: true,
         output: {
           case: "s3",
-          value: {
+          value: new S3Upload({
             accessKey: r2AccessKey,
             secret: r2SecretKey,
             region: "us-east-1",
             endpoint: `https://${r2AccountId}.r2.cloudflarestorage.com`,
             bucket: r2Bucket,
             forcePathStyle: true,
-          },
+          }),
         },
-      },
+      }),
     });
 
     const egressId = info.egressId;
 
-    // Create recording database entry
+    // Create recording database entry storing only the R2 object key
     const recording = await db.recording.create({
       data: {
         id: egressId,
         roomId,
-        r2Url,
+        r2Url: filename,
         startedAt: new Date(),
       },
     });
 
-    return NextResponse.json({ recordingId: recording.id, r2Url });
-  } catch (error: any) {
+    return NextResponse.json({ recordingId: recording.id, objectKey: filename });
+  } catch (error: unknown) {
     console.error("Error starting recording:", error);
-    return NextResponse.json(
-      { error: error.message || "Internal Server Error" },
-      { status: 500 }
-    );
+    const message =
+      error instanceof Error ? error.message : "Internal Server Error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

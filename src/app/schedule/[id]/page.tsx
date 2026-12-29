@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { Calendar, Clock, Users, ArrowLeft, Video, ExternalLink } from "lucide-react";
 import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
 import CopyButton from "@/components/CopyButton";
+import { Button } from "@/components/ui/button";
 
 interface PageProps {
   params: {
@@ -31,8 +33,23 @@ export default async function ScheduleDetailsPage({ params }: PageProps) {
   }
 
   // Generate public join URL
-  // In production, this would use headers to get the host, but here we can just use relative/absolute paths
-  const joinUrl = `/room/${schedule.roomId}`;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "");
+  let origin = appUrl;
+  if (!origin) {
+    const headersList = headers();
+    const host = headersList.get("x-forwarded-host") || headersList.get("host");
+    if (host) {
+      const proto =
+        headersList.get("x-forwarded-proto") ||
+        (host.startsWith("localhost") || host.startsWith("127.0.0.1")
+          ? "http"
+          : "https");
+      origin = `${proto}://${host}`;
+    } else {
+      origin = "http://localhost:3000";
+    }
+  }
+  const joinUrl = schedule.roomId ? `${origin}/room/${schedule.roomId}` : "";
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 flex flex-col items-center justify-center p-6 relative overflow-hidden">

@@ -37,7 +37,7 @@ export async function POST(
     let body = { action: "admit" };
     try {
       body = await request.json();
-    } catch (e) {
+    } catch {
       // Default to admit
     }
 

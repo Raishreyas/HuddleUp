@@ -10,7 +10,7 @@ export default function LobbyPage() {
   const router = useRouter();
   const { roomId } = useParams() as { roomId: string };
 
-  const [status, setStatus] = useState<"checking" | "waiting" | "denied" | "error">("checking");
+  const [status, setStatus] = useState<"checking" | "waiting" | "denied" | "ended" | "error">("checking");
   const [roomName, setRoomName] = useState("");
 
   useEffect(() => {
@@ -25,6 +25,14 @@ export default function LobbyPage() {
         });
 
         if (!joinRes.ok) {
+          if (joinRes.status === 403) {
+            setStatus("denied");
+            return;
+          }
+          if (joinRes.status === 410) {
+            setStatus("ended");
+            return;
+          }
           if (joinRes.status === 404) {
             setStatus("error");
             return;
@@ -62,7 +70,10 @@ export default function LobbyPage() {
 
             const roomData = await checkRes.json();
             
-            if (roomData.currentUserStatus === "admitted") {
+            if (roomData.status === "ended") {
+              clearInterval(intervalId);
+              setStatus("ended");
+            } else if (roomData.currentUserStatus === "admitted") {
               clearInterval(intervalId);
               router.push(`/room/${roomId}`);
             } else if (roomData.currentUserStatus === "denied") {
@@ -104,6 +115,25 @@ export default function LobbyPage() {
         <h1 className="text-2xl font-bold mb-2">Room Not Found</h1>
         <p className="text-slate-400 mb-6 text-center max-w-sm">
           The meeting room you are trying to access does not exist or may have been deleted.
+        </p>
+        <Link href="/dashboard" className="w-full max-w-xs">
+          <Button className="w-full bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-100 flex items-center justify-center gap-2">
+            <ArrowLeft className="h-4 w-4" /> Return to Dashboard
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  if (status === "ended") {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 text-slate-50 p-6">
+        <div className="p-4 bg-slate-800/60 rounded-full mb-4">
+          <Video className="h-12 w-12 text-slate-400" />
+        </div>
+        <h1 className="text-2xl font-bold mb-2">Meeting Ended</h1>
+        <p className="text-slate-400 mb-6 text-center max-w-sm">
+          {roomName ? `"${roomName}"` : "This meeting"} has already ended and is no longer accepting participants.
         </p>
         <Link href="/dashboard" className="w-full max-w-xs">
           <Button className="w-full bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-100 flex items-center justify-center gap-2">

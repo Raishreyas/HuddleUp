@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 
 import { NextResponse } from "next/server";
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, DataPacket_Kind, RoomServiceClient } from "livekit-server-sdk";
 import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
 
@@ -31,11 +31,42 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Mark breakout session as ended
-    await db.breakoutSession.update({
+    // Mark breakout session as ended and load its sub-rooms
+    const session = await db.breakoutSession.update({
       where: { id: sessionId },
       data: { status: "ended" },
+      include: { rooms: true },
     });
+
+    // Notify participants in active breakout sub-rooms
+    const rawUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL;
+    const lkApiKey = process.env.LIVEKIT_API_KEY;
+    const lkApiSecret = process.env.LIVEKIT_API_SECRET;
+    if (rawUrl && lkApiKey && lkApiSecret && session.rooms.length > 0) {
+      const livekitHost = rawUrl
+        .replace(/^wss:\/\//, "https://")
+        .replace(/^ws:\/\//, "http://");
+      const roomService = new RoomServiceClient(livekitHost, lkApiKey, lkApiSecret);
+      const payload = new TextEncoder().encode(
+        JSON.stringify({ type: "breakout_ended", roomId })
+      );
+
+      for (const breakoutRoom of session.rooms) {
+        try {
+          await roomService.sendData(
+            breakoutRoom.livekitRoomName,
+            payload,
+            DataPacket_Kind.RELIABLE,
+            {}
+          );
+        } catch (err) {
+          console.error(
+            `Failed to notify breakout sub-room ${breakoutRoom.livekitRoomName}:`,
+            err
+          );
+        }
+      }
+    }
 
     // Find all participants in this room to generate new main room tokens
     const participants = await db.participant.findMany({

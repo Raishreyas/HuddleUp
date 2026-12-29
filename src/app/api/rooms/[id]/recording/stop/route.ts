@@ -3,8 +3,13 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { EgressClient } from "livekit-server-sdk";
+import { z } from "zod";
 import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
+
+const stopRecordingSchema = z.object({
+  recordingId: z.string().trim().min(1, "Missing recordingId"),
+});
 
 export async function POST(
   request: Request,
@@ -17,12 +22,23 @@ export async function POST(
     }
 
     const roomId = params.id;
-    const body = await request.json();
-    const { recordingId } = body;
 
-    if (!recordingId) {
-      return NextResponse.json({ error: "Missing recordingId" }, { status: 400 });
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
+
+    const parsed = stopRecordingSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid request body", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const { recordingId } = parsed.data;
 
     // Verify room exists and current user is host
     const room = await db.room.findUnique({
@@ -40,6 +56,17 @@ export async function POST(
       );
     }
 
+    const existingRecording = await db.recording.findFirst({
+      where: { id: recordingId, roomId },
+    });
+
+    if (!existingRecording) {
+      return NextResponse.json(
+        { error: "Recording not found in this room" },
+        { status: 404 }
+      );
+    }
+
     const apiKey = process.env.LIVEKIT_API_KEY!;
     const apiSecret = process.env.LIVEKIT_API_SECRET!;
     const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL!;
@@ -50,18 +77,17 @@ export async function POST(
 
     // Update database entry
     const recording = await db.recording.update({
-      where: { id: recordingId },
+      where: { id: existingRecording.id },
       data: {
         endedAt: new Date(),
       },
     });
 
     return NextResponse.json(recording);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error stopping recording:", error);
-    return NextResponse.json(
-      { error: error.message || "Internal Server Error" },
-      { status: 500 }
-    );
+    const message =
+      error instanceof Error ? error.message : "Internal Server Error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

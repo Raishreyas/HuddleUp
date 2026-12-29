@@ -19,6 +19,7 @@ model User {
   rooms         Room[]         @relation("HostRooms")
   participants  Participant[]
   schedules     Schedule[]     @relation("HostSchedules")
+  messages      Message[]
 }
 
 enum RoomStatus {
@@ -62,6 +63,8 @@ model Participant {
   room      Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
   user      User   @relation(fields: [userId], references: [clerkId], onDelete: Cascade)
   assignments BreakoutAssignment[]
+
+  @@unique([roomId, userId])
 }
 
 enum BreakoutStatus {
@@ -111,6 +114,7 @@ model Message {
 
   // Relations
   room     Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender   User     @relation(fields: [senderId], references: [clerkId], onDelete: Cascade)
 }
 
 model Recording {

@@ -1,9 +1,9 @@
 import { PrismaClient } from "@prisma/client";
 
-declare global {
-  var prismaGlobal: PrismaClient | undefined;
-}
+const globalForPrisma = globalThis as unknown as {
+  prismaGlobal: PrismaClient | undefined;
+};
 
-export const db = globalThis.prismaGlobal || new PrismaClient();
+export const db = globalForPrisma.prismaGlobal || new PrismaClient();
 
-if (process.env.NODE_ENV !== "production") globalThis.prismaGlobal = db;
+if (process.env.NODE_ENV !== "production") globalForPrisma.prismaGlobal = db;
