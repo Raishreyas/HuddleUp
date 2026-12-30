@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 
 export async function POST(
   request: Request,
-  { params }: { params: { id: string; userId: string } }
+  { params }: { params: Promise<{ id: string; userId: string }> }
 ) {
   try {
     const hostUser = await syncUser();
@@ -15,8 +15,7 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const roomId = params.id;
-    const targetUserId = params.userId;
+    const { id: roomId, userId: targetUserId } = await params;
 
     // Verify room exists and current user is host
     const room = await db.room.findUnique({

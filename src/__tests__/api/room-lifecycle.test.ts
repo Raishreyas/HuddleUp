@@ -116,7 +116,7 @@ describe("POST /api/rooms/[id]/join", () => {
     const req = new Request("http://localhost/api/rooms/room_1/join", {
       method: "POST",
     });
-    const res = await joinRoom(req, { params: { id: "room_1" } });
+    const res = await joinRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "Unauthorized" });
@@ -129,7 +129,7 @@ describe("POST /api/rooms/[id]/join", () => {
     const req = new Request("http://localhost/api/rooms/missing/join", {
       method: "POST",
     });
-    const res = await joinRoom(req, { params: { id: "missing" } });
+    const res = await joinRoom(req, { params: Promise.resolve({ id: "missing" }) });
 
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Room not found" });
@@ -147,7 +147,7 @@ describe("POST /api/rooms/[id]/join", () => {
     const req = new Request("http://localhost/api/rooms/room_1/join", {
       method: "POST",
     });
-    const res = await joinRoom(req, { params: { id: "room_1" } });
+    const res = await joinRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(410);
     expect(await res.json()).toEqual({ error: "This meeting has ended" });
@@ -174,7 +174,7 @@ describe("POST /api/rooms/[id]/join", () => {
     const req = new Request("http://localhost/api/rooms/room_1/join", {
       method: "POST",
     });
-    const res = await joinRoom(req, { params: { id: "room_1" } });
+    const res = await joinRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(waitingParticipant);
@@ -215,7 +215,7 @@ describe("POST /api/rooms/[id]/join", () => {
     const req = new Request("http://localhost/api/rooms/room_1/join", {
       method: "POST",
     });
-    const res = await joinRoom(req, { params: { id: "room_1" } });
+    const res = await joinRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(hostParticipant);
@@ -258,7 +258,7 @@ describe("POST /api/rooms/[id]/join", () => {
     const req = new Request("http://localhost/api/rooms/room_1/join", {
       method: "POST",
     });
-    const res = await joinRoom(req, { params: { id: "room_1" } });
+    const res = await joinRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({
@@ -296,7 +296,7 @@ describe("POST /api/rooms/[id]/end", () => {
     const req = new Request("http://localhost/api/rooms/room_1/end", {
       method: "POST",
     });
-    const res = await endRoom(req, { params: { id: "room_1" } });
+    const res = await endRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "Unauthorized" });
@@ -309,7 +309,7 @@ describe("POST /api/rooms/[id]/end", () => {
     const req = new Request("http://localhost/api/rooms/missing/end", {
       method: "POST",
     });
-    const res = await endRoom(req, { params: { id: "missing" } });
+    const res = await endRoom(req, { params: Promise.resolve({ id: "missing" }) });
 
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Room not found" });
@@ -327,7 +327,7 @@ describe("POST /api/rooms/[id]/end", () => {
     const req = new Request("http://localhost/api/rooms/room_1/end", {
       method: "POST",
     });
-    const res = await endRoom(req, { params: { id: "room_1" } });
+    const res = await endRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "Forbidden" });
@@ -359,7 +359,7 @@ describe("POST /api/rooms/[id]/end", () => {
     const req = new Request("http://localhost/api/rooms/room_1/end", {
       method: "POST",
     });
-    const res = await endRoom(req, { params: { id: "room_1" } });
+    const res = await endRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "ended" });

@@ -9,7 +9,9 @@ const {
   encodedFileOutputSpy,
   s3UploadSpy,
   s3ClientConstructorSpy,
+  s3SendSpy,
   getObjectCommandSpy,
+  deleteObjectCommandSpy,
   mockGetSignedUrl,
 } = vi.hoisted(() => ({
   mockSyncUser: vi.fn(),
@@ -22,6 +24,7 @@ const {
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      delete: vi.fn(),
     },
   },
   startRoomCompositeEgressSpy: vi.fn(),
@@ -30,7 +33,9 @@ const {
   encodedFileOutputSpy: vi.fn(),
   s3UploadSpy: vi.fn(),
   s3ClientConstructorSpy: vi.fn(),
+  s3SendSpy: vi.fn(),
   getObjectCommandSpy: vi.fn(),
+  deleteObjectCommandSpy: vi.fn(),
   mockGetSignedUrl: vi.fn(),
 }));
 
@@ -84,6 +89,7 @@ vi.mock("@aws-sdk/client-s3", () => {
       this.config = config;
       s3ClientConstructorSpy(config);
     }
+    send = s3SendSpy;
   }
 
   class MockGetObjectCommand {
@@ -94,9 +100,18 @@ vi.mock("@aws-sdk/client-s3", () => {
     }
   }
 
+  class MockDeleteObjectCommand {
+    input: { Bucket: string; Key: string };
+    constructor(input: { Bucket: string; Key: string }) {
+      this.input = input;
+      deleteObjectCommandSpy(input);
+    }
+  }
+
   return {
     S3Client: MockS3Client,
     GetObjectCommand: MockGetObjectCommand,
+    DeleteObjectCommand: MockDeleteObjectCommand,
   };
 });
 
@@ -107,6 +122,7 @@ vi.mock("@aws-sdk/s3-request-presigner", () => ({
 import { POST as startRecording } from "@/app/api/rooms/[id]/recording/start/route";
 import { POST as stopRecording } from "@/app/api/rooms/[id]/recording/stop/route";
 import { GET as getRecordingUrl } from "@/app/api/recordings/[recordingId]/url/route";
+import { DELETE as deleteRecording } from "@/app/api/recordings/[recordingId]/route";
 
 describe("Recording API routes", () => {
   beforeEach(() => {
@@ -120,6 +136,7 @@ describe("Recording API routes", () => {
 
     startRoomCompositeEgressSpy.mockResolvedValue({ egressId: "egress-123" });
     stopEgressSpy.mockResolvedValue({});
+    s3SendSpy.mockResolvedValue({});
     mockGetSignedUrl.mockResolvedValue("https://signed.r2.example.com/file.mp4");
   });
 
@@ -130,7 +147,7 @@ describe("Recording API routes", () => {
       const req = new Request("http://localhost/api/rooms/room-1/recording/start", {
         method: "POST",
       });
-      const res = await startRecording(req, { params: { id: "room-1" } });
+      const res = await startRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "Unauthorized" });
     });
@@ -142,7 +159,7 @@ describe("Recording API routes", () => {
       const req = new Request("http://localhost/api/rooms/room-1/recording/start", {
         method: "POST",
       });
-      const res = await startRecording(req, { params: { id: "room-1" } });
+      const res = await startRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: "Room not found" });
     });
@@ -157,7 +174,7 @@ describe("Recording API routes", () => {
       const req = new Request("http://localhost/api/rooms/room-1/recording/start", {
         method: "POST",
       });
-      const res = await startRecording(req, { params: { id: "room-1" } });
+      const res = await startRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({
         error: "Forbidden: Only the host can record",
@@ -179,7 +196,7 @@ describe("Recording API routes", () => {
       const req = new Request("http://localhost/api/rooms/room-1/recording/start", {
         method: "POST",
       });
-      const res = await startRecording(req, { params: { id: "room-1" } });
+      const res = await startRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({
         error: "Recording is already active",
@@ -198,7 +215,7 @@ describe("Recording API routes", () => {
       const req = new Request("http://localhost/api/rooms/room-1/recording/start", {
         method: "POST",
       });
-      const res = await startRecording(req, { params: { id: "room-1" } });
+      const res = await startRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({
         error: "Cloudflare R2 is not fully configured",
@@ -222,7 +239,7 @@ describe("Recording API routes", () => {
       const req = new Request("http://localhost/api/rooms/room-1/recording/start", {
         method: "POST",
       });
-      const res = await startRecording(req, { params: { id: "room-1" } });
+      const res = await startRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(200);
 
       const body = (await res.json()) as {
@@ -262,7 +279,7 @@ describe("Recording API routes", () => {
         method: "POST",
         body: JSON.stringify({ recordingId: "egress-123" }),
       });
-      const res = await stopRecording(req, { params: { id: "room-1" } });
+      const res = await stopRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "Unauthorized" });
     });
@@ -274,7 +291,7 @@ describe("Recording API routes", () => {
         method: "POST",
         body: "{bad-json",
       });
-      const res = await stopRecording(req, { params: { id: "room-1" } });
+      const res = await stopRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Invalid JSON body" });
     });
@@ -286,7 +303,7 @@ describe("Recording API routes", () => {
         method: "POST",
         body: JSON.stringify({ recordingId: "   " }),
       });
-      const res = await stopRecording(req, { params: { id: "room-1" } });
+      const res = await stopRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(400);
       const data = await res.json();
       expect(data.error).toBe("Invalid request body");
@@ -303,7 +320,7 @@ describe("Recording API routes", () => {
         method: "POST",
         body: JSON.stringify({ recordingId: "egress-123" }),
       });
-      const res = await stopRecording(req, { params: { id: "room-1" } });
+      const res = await stopRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({
         error: "Forbidden: Only the host can stop recordings",
@@ -322,7 +339,7 @@ describe("Recording API routes", () => {
         method: "POST",
         body: JSON.stringify({ recordingId: "egress-other-room" }),
       });
-      const res = await stopRecording(req, { params: { id: "room-1" } });
+      const res = await stopRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({
         error: "Recording not found in this room",
@@ -354,7 +371,7 @@ describe("Recording API routes", () => {
         method: "POST",
         body: JSON.stringify({ recordingId: "egress-123" }),
       });
-      const res = await stopRecording(req, { params: { id: "room-1" } });
+      const res = await stopRecording(req, { params: Promise.resolve({ id: "room-1" }) });
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual(updatedRecord);
 
@@ -371,7 +388,7 @@ describe("Recording API routes", () => {
       mockSyncUser.mockResolvedValueOnce(null);
 
       const req = new Request("http://localhost/api/recordings/rec-1/url");
-      const res = await getRecordingUrl(req, { params: { recordingId: "rec-1" } });
+      const res = await getRecordingUrl(req, { params: Promise.resolve({ recordingId: "rec-1" }) });
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "Unauthorized" });
     });
@@ -381,7 +398,7 @@ describe("Recording API routes", () => {
       mockDb.recording.findUnique.mockResolvedValueOnce(null);
 
       const req = new Request("http://localhost/api/recordings/rec-1/url");
-      const res = await getRecordingUrl(req, { params: { recordingId: "rec-1" } });
+      const res = await getRecordingUrl(req, { params: Promise.resolve({ recordingId: "rec-1" }) });
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: "Recording not found" });
     });
@@ -395,7 +412,7 @@ describe("Recording API routes", () => {
       });
 
       const req = new Request("http://localhost/api/recordings/rec-1/url");
-      const res = await getRecordingUrl(req, { params: { recordingId: "rec-1" } });
+      const res = await getRecordingUrl(req, { params: Promise.resolve({ recordingId: "rec-1" }) });
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({
         error: "Forbidden: Only the host can access recordings",
@@ -415,7 +432,7 @@ describe("Recording API routes", () => {
       );
 
       const req = new Request("http://localhost/api/recordings/rec-1/url");
-      const res = await getRecordingUrl(req, { params: { recordingId: "rec-1" } });
+      const res = await getRecordingUrl(req, { params: Promise.resolve({ recordingId: "rec-1" }) });
 
       expect(res.status).toBe(307);
       expect(res.headers.get("location")).toBe(
@@ -444,6 +461,119 @@ describe("Recording API routes", () => {
         }),
         { expiresIn: 300 }
       );
+    });
+
+    it("returns 200 JSON { url } when ?mode=json is passed for host", async () => {
+      mockSyncUser.mockResolvedValueOnce({ clerkId: "host-1" });
+      mockDb.recording.findUnique.mockResolvedValueOnce({
+        id: "rec-1",
+        r2Url: "recordings/room-1-123.mp4",
+        room: { hostId: "host-1" },
+      });
+      mockGetSignedUrl.mockResolvedValueOnce(
+        "https://presigned.example.com/recordings/room-1-123.mp4?sig=json"
+      );
+
+      const req = new Request(
+        "http://localhost/api/recordings/rec-1/url?mode=json"
+      );
+      const res = await getRecordingUrl(req, {
+        params: Promise.resolve({ recordingId: "rec-1" }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        url: "https://presigned.example.com/recordings/room-1-123.mp4?sig=json",
+      });
+    });
+  });
+
+  describe("DELETE /api/recordings/[recordingId]", () => {
+    it("returns 401 when unauthenticated", async () => {
+      mockSyncUser.mockResolvedValueOnce(null);
+
+      const req = new Request("http://localhost/api/recordings/rec-1", {
+        method: "DELETE",
+      });
+      const res = await deleteRecording(req, {
+        params: Promise.resolve({ recordingId: "rec-1" }),
+      });
+
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "Unauthorized" });
+    });
+
+    it("returns 404 when recording does not exist", async () => {
+      mockSyncUser.mockResolvedValueOnce({ clerkId: "host-1" });
+      mockDb.recording.findUnique.mockResolvedValueOnce(null);
+
+      const req = new Request("http://localhost/api/recordings/rec-1", {
+        method: "DELETE",
+      });
+      const res = await deleteRecording(req, {
+        params: Promise.resolve({ recordingId: "rec-1" }),
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Recording not found" });
+    });
+
+    it("returns 403 when caller is not the room host and does not delete R2 object or DB row", async () => {
+      s3SendSpy.mockClear();
+      mockDb.recording.delete.mockClear();
+      mockSyncUser.mockResolvedValueOnce({ clerkId: "guest-1" });
+      mockDb.recording.findUnique.mockResolvedValueOnce({
+        id: "rec-1",
+        r2Url: "recordings/room-1-123.mp4",
+        room: { hostId: "host-1" },
+      });
+
+      const req = new Request("http://localhost/api/recordings/rec-1", {
+        method: "DELETE",
+      });
+      const res = await deleteRecording(req, {
+        params: Promise.resolve({ recordingId: "rec-1" }),
+      });
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: "Forbidden: Only the host can delete recordings",
+      });
+      expect(s3SendSpy).not.toHaveBeenCalled();
+      expect(mockDb.recording.delete).not.toHaveBeenCalled();
+    });
+
+    it("deletes R2 object and Prisma Recording row and returns 200 for host", async () => {
+      s3SendSpy.mockClear();
+      deleteObjectCommandSpy.mockClear();
+      mockDb.recording.delete.mockClear();
+      mockSyncUser.mockResolvedValueOnce({ clerkId: "host-1" });
+      mockDb.recording.findUnique.mockResolvedValueOnce({
+        id: "rec-1",
+        r2Url:
+          "https://r2-account.r2.cloudflarestorage.com/wemeet-recordings/recordings/room-1-123.mp4",
+        room: { hostId: "host-1" },
+      });
+      mockDb.recording.delete.mockResolvedValueOnce({ id: "rec-1" });
+
+      const req = new Request("http://localhost/api/recordings/rec-1", {
+        method: "DELETE",
+      });
+      const res = await deleteRecording(req, {
+        params: Promise.resolve({ recordingId: "rec-1" }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ deleted: true, id: "rec-1" });
+
+      expect(deleteObjectCommandSpy).toHaveBeenCalledWith({
+        Bucket: "wemeet-recordings",
+        Key: "recordings/room-1-123.mp4",
+      });
+      expect(s3SendSpy).toHaveBeenCalledTimes(1);
+      expect(mockDb.recording.delete).toHaveBeenCalledWith({
+        where: { id: "rec-1" },
+      });
     });
   });
 });

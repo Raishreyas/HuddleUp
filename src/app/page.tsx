@@ -2,8 +2,8 @@ import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { ArrowRight, Video, Shield, MessageSquare, Users, Sparkles } from "lucide-react";
 
-export default function LandingPage() {
-  const { userId } = auth();
+export default async function LandingPage() {
+  const { userId } = await auth();
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-950 text-slate-50 overflow-hidden relative">

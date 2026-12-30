@@ -9,22 +9,23 @@ import CopyButton from "@/components/CopyButton";
 import { Button } from "@/components/ui/button";
 
 interface PageProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
 export const revalidate = 0;
 
 export default async function ScheduleDetailsPage({ params }: PageProps) {
-  const { userId } = auth();
+  const { id } = await params;
+  const { userId } = await auth();
   if (!userId) redirect("/sign-in");
 
   const user = await syncUser();
   if (!user) redirect("/sign-in");
 
   const schedule = await db.schedule.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: { room: true },
   });
 
@@ -36,7 +37,7 @@ export default async function ScheduleDetailsPage({ params }: PageProps) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "");
   let origin = appUrl;
   if (!origin) {
-    const headersList = headers();
+    const headersList = await headers();
     const host = headersList.get("x-forwarded-host") || headersList.get("host");
     if (host) {
       const proto =

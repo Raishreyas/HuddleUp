@@ -25,6 +25,7 @@ export function LobbySidebar({
         <Button
           onClick={onClose}
           variant="ghost"
+          aria-label="Close lobby"
           className="text-slate-500 hover:text-slate-300 p-1 h-fit"
         >
           Close

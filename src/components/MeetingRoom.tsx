@@ -20,11 +20,13 @@ import { VideoGrid } from "@/components/meeting/VideoGrid";
 import { ControlBar } from "@/components/meeting/ControlBar";
 import { ChatSidebar } from "@/components/meeting/ChatSidebar";
 import { LobbySidebar } from "@/components/meeting/LobbySidebar";
+import { ParticipantsSidebar } from "@/components/meeting/ParticipantsSidebar";
 import { BreakoutModal } from "@/components/meeting/BreakoutModal";
 import { BroadcastModal } from "@/components/meeting/BroadcastModal";
 import type {
   BreakoutRoomConfig,
   BreakoutTokenTarget,
+  FloatingReaction,
 } from "@/components/meeting/types";
 
 interface MeetingRoomProps {
@@ -168,6 +170,11 @@ function MeetingLayout({
 
   const [chatOpen, setChatOpen] = useState(false);
   const [lobbyOpen, setLobbyOpen] = useState(false);
+  const [participantsOpen, setParticipantsOpen] = useState(false);
+  const [pendingParticipantAction, setPendingParticipantAction] = useState<
+    string | null
+  >(null);
+  const prevLobbyCountRef = useRef(0);
 
   const [breakoutModalOpen, setBreakoutModalOpen] = useState(false);
   const [numRooms, setNumRooms] = useState(2);
@@ -183,6 +190,36 @@ function MeetingLayout({
   const [broadcastMessage, setBroadcastMessage] = useState("");
   const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
   const [recordingLoading, setRecordingLoading] = useState(false);
+  const [floatingReactions, setFloatingReactions] = useState<
+    FloatingReaction[]
+  >([]);
+  const [raisedHands, setRaisedHands] = useState<Set<string>>(() => new Set());
+  const reactionTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(
+    new Set()
+  );
+
+  useEffect(() => {
+    const timers = reactionTimersRef.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  const appendFloatingReaction = useCallback(
+    (senderName: string, emoji: string) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setFloatingReactions((prev) =>
+        [...prev, { id, senderName, emoji }].slice(-20)
+      );
+      const timer = setTimeout(() => {
+        setFloatingReactions((prev) => prev.filter((item) => item.id !== id));
+        reactionTimersRef.current.delete(timer);
+      }, 3000);
+      reactionTimersRef.current.add(timer);
+    },
+    []
+  );
 
   const isAudioEnabled = localParticipant?.isMicrophoneEnabled || false;
   const isVideoEnabled = localParticipant?.isCameraEnabled || false;
@@ -218,6 +255,51 @@ function MeetingLayout({
     onBreakoutEndedByPoll: handleBreakoutEndedByPoll,
   });
 
+  useEffect(() => {
+    if (isHost && lobbyRequests.length > prevLobbyCountRef.current) {
+      const latestRequest = lobbyRequests[lobbyRequests.length - 1];
+      if (latestRequest) {
+        toast({
+          title: "Lobby Request",
+          description: `${latestRequest.userName} is waiting to join.`,
+        });
+      }
+
+      if (typeof window !== "undefined") {
+        try {
+          const AudioCtx =
+            window.AudioContext ||
+            (
+              window as unknown as {
+                webkitAudioContext?: typeof AudioContext;
+              }
+            ).webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const now = ctx.currentTime;
+            const playTone = (freq: number, start: number, duration: number) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(freq, start);
+              gain.gain.setValueAtTime(0.06, start);
+              gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(start);
+              osc.stop(start + duration);
+            };
+            playTone(587.33, now, 0.12);
+            playTone(880, now + 0.12, 0.16);
+          }
+        } catch {
+          // Ignore AudioContext errors in restricted or headless environments
+        }
+      }
+    }
+    prevLobbyCountRef.current = lobbyRequests.length;
+  }, [isHost, lobbyRequests, toast]);
+
   const {
     messages,
     chatInput,
@@ -237,13 +319,51 @@ function MeetingLayout({
   useEffect(() => {
     if (!room) return;
 
-    const handleDataReceived = (payload: Uint8Array) => {
+    const handleDataReceived = (
+      payload: Uint8Array,
+      participant?: { identity?: string; name?: string }
+    ) => {
       try {
         const decoder = new TextDecoder();
         const data = JSON.parse(decoder.decode(payload));
 
         if (data.type === "chat") {
           appendIncomingChatMessage(data.senderName, data.content);
+        } else if (data.type === "reaction" && typeof data.emoji === "string") {
+          const senderName =
+            typeof data.senderName === "string" && data.senderName
+              ? data.senderName
+              : participant?.name || "Participant";
+          appendFloatingReaction(senderName, data.emoji);
+        } else if (
+          data.type === "hand_raise" &&
+          typeof data.raised === "boolean"
+        ) {
+          const identity =
+            typeof data.senderIdentity === "string" && data.senderIdentity
+              ? data.senderIdentity
+              : participant?.identity;
+          if (identity) {
+            setRaisedHands((prev) => {
+              const next = new Set(prev);
+              if (data.raised) {
+                next.add(identity);
+              } else {
+                next.delete(identity);
+              }
+              return next;
+            });
+            if (data.raised && identity !== localParticipant?.identity) {
+              const senderName =
+                typeof data.senderName === "string" && data.senderName
+                  ? data.senderName
+                  : participant?.name || "A participant";
+              toast({
+                title: "Hand Raised",
+                description: `${senderName} raised their hand.`,
+              });
+            }
+          }
         } else if (data.type === "breakout_started") {
           toast({
             title: "Breakout Room Started",
@@ -294,11 +414,36 @@ function MeetingLayout({
   }, [
     room,
     appendIncomingChatMessage,
+    appendFloatingReaction,
+    localParticipant?.identity,
     switchRoomToken,
     switchToMainRoom,
     router,
     toast,
   ]);
+
+  useEffect(() => {
+    const activeIdentities = new Set(participants.map((p) => p.identity));
+    if (localParticipant?.identity) {
+      activeIdentities.add(localParticipant.identity);
+    }
+    setRaisedHands((prev) => {
+      let changed = false;
+      prev.forEach((id) => {
+        if (!activeIdentities.has(id)) {
+          changed = true;
+        }
+      });
+      if (!changed) return prev;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (activeIdentities.has(id)) {
+          next.add(id);
+        }
+      });
+      return next;
+    });
+  }, [participants, localParticipant?.identity]);
 
   useEffect(() => {
     const list: BreakoutRoomConfig[] = [];
@@ -342,6 +487,52 @@ function MeetingLayout({
         description: "Failed to perform lobby action.",
         variant: "destructive",
       });
+    }
+  };
+
+  const handleParticipantAction = async (
+    targetIdentity: string,
+    action: "mute" | "remove"
+  ) => {
+    setPendingParticipantAction(targetIdentity);
+    try {
+      const response = await fetch(
+        `/api/rooms/${roomId}/participants/${encodeURIComponent(
+          targetIdentity
+        )}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        }
+      );
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || `Failed to ${action} participant`);
+      }
+
+      toast({
+        title:
+          action === "mute" ? "Participant Muted" : "Participant Removed",
+        description:
+          action === "mute"
+            ? "Participant microphone has been muted."
+            : "Participant has been removed from the meeting.",
+        variant: "success",
+      });
+    } catch (err) {
+      console.error("Participant action error:", err);
+      toast({
+        title: "Action Failed",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Could not perform participant action.",
+        variant: "destructive",
+      });
+    } finally {
+      setPendingParticipantAction(null);
     }
   };
 
@@ -571,6 +762,59 @@ function MeetingLayout({
     }
   };
 
+  const handleSendReaction = async (emoji: string) => {
+    const senderIdentity = localParticipant?.identity || userId;
+    const senderName = userName;
+    appendFloatingReaction(senderName, emoji);
+    if (!room?.localParticipant) return;
+    try {
+      const encoder = new TextEncoder();
+      const payload = encoder.encode(
+        JSON.stringify({
+          type: "reaction",
+          senderIdentity,
+          senderName,
+          emoji,
+        })
+      );
+      await room.localParticipant.publishData(payload, { reliable: true });
+    } catch (err) {
+      console.error("Failed to publish reaction:", err);
+    }
+  };
+
+  const handleToggleHandRaise = async () => {
+    const senderIdentity = localParticipant?.identity || userId;
+    const nextRaised = !raisedHands.has(senderIdentity);
+    setRaisedHands((prev) => {
+      const next = new Set(prev);
+      if (nextRaised) {
+        next.add(senderIdentity);
+      } else {
+        next.delete(senderIdentity);
+      }
+      return next;
+    });
+    if (!room?.localParticipant) return;
+    try {
+      const encoder = new TextEncoder();
+      const payload = encoder.encode(
+        JSON.stringify({
+          type: "hand_raise",
+          senderIdentity,
+          senderName: userName,
+          raised: nextRaised,
+        })
+      );
+      await room.localParticipant.publishData(payload, { reliable: true });
+    } catch (err) {
+      console.error("Failed to publish hand raise:", err);
+    }
+  };
+
+  const localIdentity = localParticipant?.identity || userId;
+  const isHandRaised = raisedHands.has(localIdentity);
+
   const handleLeaveMeeting = async () => {
     if (!confirm("Are you sure you want to leave this meeting?")) return;
 
@@ -634,6 +878,8 @@ function MeetingLayout({
           screenShareTracks={screenShareTracks}
           localIdentity={localParticipant?.identity}
           userName={userName}
+          raisedHands={raisedHands}
+          floatingReactions={floatingReactions}
         />
 
         <ControlBar
@@ -642,21 +888,53 @@ function MeetingLayout({
           isScreenSharing={isScreenSharing}
           chatOpen={chatOpen}
           unreadCount={unreadCount}
+          participantsOpen={participantsOpen}
+          participantCount={participants.length}
           isHost={isHost}
           lobbyOpen={lobbyOpen}
           lobbyCount={lobbyRequests.length}
           isRecording={isRecording}
           recordingLoading={recordingLoading}
+          isHandRaised={isHandRaised}
+          raisedHandCount={raisedHands.size}
           onToggleAudio={handleToggleAudio}
           onToggleVideo={handleToggleVideo}
           onToggleScreenShare={handleToggleScreenShare}
           onToggleChat={() => {
-            setChatOpen((prev) => !prev);
+            setChatOpen((prev) => {
+              const next = !prev;
+              if (next) {
+                setLobbyOpen(false);
+                setParticipantsOpen(false);
+              }
+              return next;
+            });
             setUnreadCount(0);
           }}
+          onToggleParticipants={() => {
+            setParticipantsOpen((prev) => {
+              const next = !prev;
+              if (next) {
+                setChatOpen(false);
+                setLobbyOpen(false);
+              }
+              return next;
+            });
+          }}
           onOpenBreakoutModal={() => setBreakoutModalOpen(true)}
-          onToggleLobby={() => setLobbyOpen((prev) => !prev)}
+          onToggleLobby={() => {
+            setLobbyOpen((prev) => {
+              const next = !prev;
+              if (next) {
+                setChatOpen(false);
+                setParticipantsOpen(false);
+              }
+              return next;
+            });
+          }}
           onToggleRecording={handleToggleRecording}
+          onToggleHandRaise={handleToggleHandRaise}
+          onSendReaction={handleSendReaction}
           onLeaveMeeting={handleLeaveMeeting}
         />
       </div>
@@ -670,6 +948,18 @@ function MeetingLayout({
           onSendMessage={handleSendMessage}
           onClose={() => setChatOpen(false)}
           chatBottomRef={chatBottomRef}
+        />
+      )}
+
+      {participantsOpen && (
+        <ParticipantsSidebar
+          participants={participants}
+          localIdentity={localParticipant?.identity}
+          isHost={isHost}
+          pendingIdentity={pendingParticipantAction}
+          raisedHands={raisedHands}
+          onParticipantAction={handleParticipantAction}
+          onClose={() => setParticipantsOpen(false)}
         />
       )}
 

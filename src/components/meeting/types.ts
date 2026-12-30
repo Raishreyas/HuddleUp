@@ -39,6 +39,14 @@ export interface BreakoutTokenTarget {
   livekitRoomName?: string;
 }
 
+export const REACTION_EMOJIS = ["👍", "👏", "❤️", "😂", "🎉", "😮"] as const;
+
+export interface FloatingReaction {
+  id: string;
+  senderName: string;
+  emoji: string;
+}
+
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";

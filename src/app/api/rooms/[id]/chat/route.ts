@@ -43,7 +43,7 @@ async function verifyChatMembership(roomId: string, clerkId: string) {
 
 export async function POST(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const user = await syncUser();
@@ -51,7 +51,7 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const roomId = params.id;
+    const { id: roomId } = await params;
     const membershipError = await verifyChatMembership(roomId, user.clerkId);
     if (membershipError) {
       return membershipError;
@@ -95,7 +95,7 @@ export async function POST(
 // GET: Retrieve past messages for persistence in UI
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const user = await syncUser();
@@ -103,7 +103,7 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const roomId = params.id;
+    const { id: roomId } = await params;
     const membershipError = await verifyChatMembership(roomId, user.clerkId);
     if (membershipError) {
       return membershipError;

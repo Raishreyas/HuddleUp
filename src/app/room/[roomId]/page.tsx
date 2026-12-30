@@ -5,15 +5,15 @@ import { db } from "@/lib/db";
 import MeetingRoom from "@/components/MeetingRoom";
 
 interface PageProps {
-  params: {
+  params: Promise<{
     roomId: string;
-  };
+  }>;
 }
 
 export const revalidate = 0; // Disable cache
 
 export default async function RoomPage({ params }: PageProps) {
-  const { userId } = auth();
+  const { userId } = await auth();
   if (!userId) {
     redirect("/sign-in");
   }
@@ -23,7 +23,7 @@ export default async function RoomPage({ params }: PageProps) {
     redirect("/sign-in");
   }
 
-  const { roomId } = params;
+  const { roomId } = await params;
 
   // Retrieve room
   const room = await db.room.findUnique({

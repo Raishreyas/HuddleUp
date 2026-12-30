@@ -80,7 +80,7 @@ describe("GET /api/rooms/[id]/chat", () => {
     mocks.syncUser.mockResolvedValue(null);
 
     const req = new Request("http://localhost/api/rooms/room_1/chat");
-    const res = await getMessages(req, { params: { id: "room_1" } });
+    const res = await getMessages(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "Unauthorized" });
@@ -91,7 +91,7 @@ describe("GET /api/rooms/[id]/chat", () => {
     mocks.roomFindUnique.mockResolvedValue(null);
 
     const req = new Request("http://localhost/api/rooms/missing/chat");
-    const res = await getMessages(req, { params: { id: "missing" } });
+    const res = await getMessages(req, { params: Promise.resolve({ id: "missing" }) });
 
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Room not found" });
@@ -110,7 +110,7 @@ describe("GET /api/rooms/[id]/chat", () => {
     mocks.participantFindUnique.mockResolvedValue(participant);
 
     const req = new Request("http://localhost/api/rooms/room_1/chat");
-    const res = await getMessages(req, { params: { id: "room_1" } });
+    const res = await getMessages(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "Forbidden" });
@@ -136,7 +136,7 @@ describe("GET /api/rooms/[id]/chat", () => {
     mocks.messageFindMany.mockResolvedValue(messages);
 
     const req = new Request("http://localhost/api/rooms/room_1/chat");
-    const res = await getMessages(req, { params: { id: "room_1" } });
+    const res = await getMessages(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(messages);
@@ -171,7 +171,7 @@ describe("GET /api/rooms/[id]/chat", () => {
     mocks.messageFindMany.mockResolvedValue(messages);
 
     const req = new Request("http://localhost/api/rooms/room_1/chat");
-    const res = await getMessages(req, { params: { id: "room_1" } });
+    const res = await getMessages(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(messages);
@@ -195,7 +195,7 @@ describe("POST /api/rooms/[id]/chat", () => {
       method: "POST",
       body: JSON.stringify({ content: "Can I speak?" }),
     });
-    const res = await postMessage(req, { params: { id: "room_1" } });
+    const res = await postMessage(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "Forbidden" });
@@ -213,7 +213,7 @@ describe("POST /api/rooms/[id]/chat", () => {
       method: "POST",
       body: "{not-json",
     });
-    const res = await postMessage(req, { params: { id: "room_1" } });
+    const res = await postMessage(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Invalid JSON body" });
@@ -231,7 +231,7 @@ describe("POST /api/rooms/[id]/chat", () => {
       method: "POST",
       body: JSON.stringify({ content: "   " }),
     });
-    const res = await postMessage(req, { params: { id: "room_1" } });
+    const res = await postMessage(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Message cannot be empty" });
@@ -249,7 +249,7 @@ describe("POST /api/rooms/[id]/chat", () => {
       method: "POST",
       body: JSON.stringify({ content: "x".repeat(2001) }),
     });
-    const res = await postMessage(req, { params: { id: "room_1" } });
+    const res = await postMessage(req, { params: Promise.resolve({ id: "room_1" }) });
     const body = (await res.json()) as { error: string };
 
     expect(res.status).toBe(400);
@@ -279,7 +279,7 @@ describe("POST /api/rooms/[id]/chat", () => {
       method: "POST",
       body: JSON.stringify({ content: "  Hello team  " }),
     });
-    const res = await postMessage(req, { params: { id: "room_1" } });
+    const res = await postMessage(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual(created);
@@ -318,7 +318,7 @@ describe("POST /api/rooms/[id]/chat", () => {
       method: "POST",
       body: JSON.stringify({ content: "Starting now" }),
     });
-    const res = await postMessage(req, { params: { id: "room_1" } });
+    const res = await postMessage(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual(created);

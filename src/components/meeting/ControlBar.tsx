@@ -1,17 +1,22 @@
 "use client";
 
+import { useState } from "react";
 import {
+  Hand,
+  LayoutGrid,
   Loader2,
   LogOut,
   MessageSquare,
   Mic,
   MicOff,
   Monitor,
+  Smile,
   Users,
   Users2,
   Video as VideoIcon,
   VideoOff,
 } from "lucide-react";
+import { REACTION_EMOJIS } from "@/components/meeting/types";
 import { Button } from "@/components/ui/button";
 
 interface ControlBarProps {
@@ -20,18 +25,25 @@ interface ControlBarProps {
   isScreenSharing: boolean;
   chatOpen: boolean;
   unreadCount: number;
+  participantsOpen: boolean;
+  participantCount: number;
   isHost: boolean;
   lobbyOpen: boolean;
   lobbyCount: number;
   isRecording: boolean;
   recordingLoading: boolean;
+  isHandRaised?: boolean;
+  raisedHandCount?: number;
   onToggleAudio: () => void;
   onToggleVideo: () => void;
   onToggleScreenShare: () => void;
   onToggleChat: () => void;
+  onToggleParticipants: () => void;
   onOpenBreakoutModal: () => void;
   onToggleLobby: () => void;
   onToggleRecording: () => void;
+  onToggleHandRaise?: () => void;
+  onSendReaction?: (emoji: string) => void;
   onLeaveMeeting: () => void;
 }
 
@@ -41,20 +53,28 @@ export function ControlBar({
   isScreenSharing,
   chatOpen,
   unreadCount,
+  participantsOpen,
+  participantCount,
   isHost,
   lobbyOpen,
   lobbyCount,
   isRecording,
   recordingLoading,
+  isHandRaised = false,
+  raisedHandCount = 0,
   onToggleAudio,
   onToggleVideo,
   onToggleScreenShare,
   onToggleChat,
+  onToggleParticipants,
   onOpenBreakoutModal,
   onToggleLobby,
   onToggleRecording,
+  onToggleHandRaise,
+  onSendReaction,
   onLeaveMeeting,
 }: ControlBarProps) {
+  const [reactionsOpen, setReactionsOpen] = useState(false);
   return (
     <div className="flex items-center justify-center py-1 sm:py-2 z-20 w-full">
       <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 bg-slate-900/90 border border-slate-800 px-3 sm:px-6 py-2 sm:py-3 rounded-2xl backdrop-blur-md shadow-2xl max-w-full">
@@ -62,6 +82,7 @@ export function ControlBar({
         <Button
           onClick={onToggleAudio}
           variant="ghost"
+          aria-label={isAudioEnabled ? "Mute microphone" : "Unmute microphone"}
           className={`h-11 w-11 rounded-xl p-0 transition-colors ${
             isAudioEnabled
               ? "bg-slate-850 hover:bg-slate-800 text-slate-100"
@@ -79,6 +100,7 @@ export function ControlBar({
         <Button
           onClick={onToggleVideo}
           variant="ghost"
+          aria-label={isVideoEnabled ? "Turn off camera" : "Turn on camera"}
           className={`h-11 w-11 rounded-xl p-0 transition-colors ${
             isVideoEnabled
               ? "bg-slate-850 hover:bg-slate-800 text-slate-100"
@@ -96,6 +118,7 @@ export function ControlBar({
         <Button
           onClick={onToggleScreenShare}
           variant="ghost"
+          aria-label={isScreenSharing ? "Stop sharing screen" : "Share screen"}
           className={`h-11 w-11 rounded-xl p-0 transition-colors ${
             isScreenSharing
               ? "bg-blue-600 hover:bg-blue-500 text-white"
@@ -105,10 +128,68 @@ export function ControlBar({
           <Monitor className="h-5 w-5" />
         </Button>
 
+        {/* Reaction Picker */}
+        <div className="relative">
+          <Button
+            type="button"
+            onClick={() => setReactionsOpen((prev) => !prev)}
+            variant="ghost"
+            aria-label="Send reaction"
+            aria-expanded={reactionsOpen}
+            className={`h-11 w-11 rounded-xl p-0 transition-colors ${
+              reactionsOpen
+                ? "bg-slate-800 text-slate-100"
+                : "bg-slate-850 hover:bg-slate-800 text-slate-100"
+            }`}
+          >
+            <Smile className="h-5 w-5" />
+          </Button>
+          {reactionsOpen && (
+            <div
+              role="menu"
+              aria-label="Reaction picker"
+              className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 bg-slate-900/95 border border-slate-700 rounded-xl px-2 py-1.5 shadow-2xl backdrop-blur-md"
+            >
+              {REACTION_EMOJIS.map((emoji) => (
+                <Button
+                  key={emoji}
+                  type="button"
+                  variant="ghost"
+                  aria-label={`React with ${emoji}`}
+                  onClick={() => {
+                    onSendReaction?.(emoji);
+                    setReactionsOpen(false);
+                  }}
+                  className="h-9 w-9 rounded-lg p-0 text-lg hover:bg-slate-800"
+                >
+                  {emoji}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Hand-Raise Toggle */}
+        <Button
+          type="button"
+          onClick={onToggleHandRaise}
+          variant="ghost"
+          aria-label={isHandRaised ? "Lower hand" : "Raise hand"}
+          aria-pressed={isHandRaised}
+          className={`h-11 w-11 rounded-xl p-0 transition-colors ${
+            isHandRaised
+              ? "bg-amber-500/20 text-amber-400 border border-amber-500/30 hover:bg-amber-500/30"
+              : "bg-slate-850 hover:bg-slate-800 text-slate-100"
+          }`}
+        >
+          <Hand className="h-5 w-5" />
+        </Button>
+
         {/* Chat Toggle */}
         <Button
           onClick={onToggleChat}
           variant="ghost"
+          aria-label="Toggle chat"
           className={`h-11 w-11 rounded-xl p-0 transition-colors relative ${
             chatOpen
               ? "bg-slate-800 text-slate-100"
@@ -123,15 +204,43 @@ export function ControlBar({
           )}
         </Button>
 
+        {/* Participants Toggle */}
+        <Button
+          onClick={onToggleParticipants}
+          variant="ghost"
+          aria-label="Participants"
+          className={`h-11 w-11 rounded-xl p-0 transition-colors relative ${
+            participantsOpen
+              ? "bg-slate-800 text-slate-100"
+              : "bg-slate-850 hover:bg-slate-800 text-slate-100"
+          }`}
+        >
+          <Users className="h-5 w-5" />
+          {participantCount > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 bg-slate-700 text-slate-100 rounded-full text-[10px] h-5 min-w-5 px-1 flex items-center justify-center font-bold">
+              {participantCount}
+            </span>
+          )}
+          {raisedHandCount > 0 && (
+            <span
+              aria-label={`${raisedHandCount} hands raised`}
+              className="absolute -bottom-1.5 -right-1.5 bg-amber-500 text-slate-950 rounded-full text-[10px] h-4 min-w-4 px-1 flex items-center justify-center font-bold"
+            >
+              {raisedHandCount}
+            </span>
+          )}
+        </Button>
+
         {/* Breakout Rooms Button (Host only) */}
         {isHost && (
           <Button
             onClick={onOpenBreakoutModal}
             variant="ghost"
+            aria-label="Breakout rooms"
             className="h-11 w-11 rounded-xl p-0 bg-slate-850 hover:bg-slate-800 text-slate-100 transition-colors"
             title="Breakout Rooms"
           >
-            <Users className="h-5 w-5" />
+            <LayoutGrid className="h-5 w-5" />
           </Button>
         )}
 
@@ -140,6 +249,7 @@ export function ControlBar({
           <Button
             onClick={onToggleLobby}
             variant="ghost"
+            aria-label="Lobby queue"
             className={`h-11 w-11 rounded-xl p-0 transition-colors relative ${
               lobbyOpen
                 ? "bg-slate-850 text-slate-100"
@@ -162,6 +272,7 @@ export function ControlBar({
             onClick={onToggleRecording}
             disabled={recordingLoading}
             variant="ghost"
+            aria-label={isRecording ? "Stop recording" : "Start recording"}
             className={`h-11 w-11 rounded-xl p-0 transition-colors ${
               isRecording
                 ? "bg-red-600 hover:bg-red-500 text-white"
@@ -185,6 +296,7 @@ export function ControlBar({
         <Button
           onClick={onLeaveMeeting}
           variant="ghost"
+          aria-label="Leave meeting"
           className="h-11 px-4 bg-red-600 hover:bg-red-500 text-white rounded-xl font-medium transition-colors flex items-center gap-1.5"
         >
           <LogOut className="h-4 w-4" />

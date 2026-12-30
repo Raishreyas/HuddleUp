@@ -236,7 +236,7 @@ describe("GET /api/rooms/[id]", () => {
     mocks.syncUser.mockResolvedValue(null);
 
     const req = new Request("http://localhost/api/rooms/room_1");
-    const res = await getRoom(req, { params: { id: "room_1" } });
+    const res = await getRoom(req, { params: Promise.resolve({ id: "room_1" }) });
 
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "Unauthorized" });
@@ -247,7 +247,7 @@ describe("GET /api/rooms/[id]", () => {
     mocks.roomFindUnique.mockResolvedValue(null);
 
     const req = new Request("http://localhost/api/rooms/missing");
-    const res = await getRoom(req, { params: { id: "missing" } });
+    const res = await getRoom(req, { params: Promise.resolve({ id: "missing" }) });
 
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Room not found" });
@@ -286,7 +286,7 @@ describe("GET /api/rooms/[id]", () => {
     ]);
 
     const req = new Request("http://localhost/api/rooms/room_1");
-    const res = await getRoom(req, { params: { id: "room_1" } });
+    const res = await getRoom(req, { params: Promise.resolve({ id: "room_1" }) });
     const body = (await res.json()) as Record<string, unknown>;
 
     expect(res.status).toBe(200);
@@ -318,7 +318,7 @@ describe("GET /api/rooms/[id]", () => {
     mocks.participantFindUnique.mockResolvedValue({ status: "admitted" });
 
     const req = new Request("http://localhost/api/rooms/room_1");
-    const res = await getRoom(req, { params: { id: "room_1" } });
+    const res = await getRoom(req, { params: Promise.resolve({ id: "room_1" }) });
     const body = (await res.json()) as Record<string, unknown>;
 
     expect(res.status).toBe(200);

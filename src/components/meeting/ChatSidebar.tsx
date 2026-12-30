@@ -35,6 +35,7 @@ export function ChatSidebar({
         <Button
           onClick={onClose}
           variant="ghost"
+          aria-label="Close chat"
           className="text-slate-500 hover:text-slate-300 p-1 h-fit"
         >
           Close
@@ -102,6 +103,7 @@ export function ChatSidebar({
         <Button
           type="submit"
           size="icon"
+          aria-label="Send message"
           className="bg-blue-600 hover:bg-blue-500 h-9 w-9"
         >
           <Send className="h-4 w-4" />

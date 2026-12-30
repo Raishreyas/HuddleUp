@@ -5,8 +5,24 @@ import {
   isTrackReference,
   type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
-import { MicOff, Monitor, Users2 } from "lucide-react";
-import { getInitials } from "@/components/meeting/types";
+import { Hand, MicOff, Monitor, Users2 } from "lucide-react";
+import { type FloatingReaction, getInitials } from "@/components/meeting/types";
+
+function RaisedHandBadge({ compact = false }: { compact?: boolean }) {
+  return (
+    <div
+      aria-label="Hand raised"
+      className={`absolute z-20 flex items-center gap-1 rounded-full bg-amber-500/90 text-slate-950 font-semibold shadow-lg backdrop-blur-sm ${
+        compact
+          ? "top-1.5 right-1.5 px-1.5 py-0.5 text-[10px]"
+          : "top-2 right-2 sm:top-3 sm:right-3 px-2 py-0.5 text-[11px]"
+      }`}
+    >
+      <Hand className="h-3 w-3 flex-shrink-0" />
+      <span>Hand raised</span>
+    </div>
+  );
+}
 
 interface CameraOffTileProps {
   name: string;
@@ -40,6 +56,8 @@ interface VideoGridProps {
   screenShareTracks: TrackReferenceOrPlaceholder[];
   localIdentity?: string;
   userName: string;
+  raisedHands?: Set<string>;
+  floatingReactions?: FloatingReaction[];
 }
 
 export function VideoGrid({
@@ -47,6 +65,8 @@ export function VideoGrid({
   screenShareTracks,
   localIdentity,
   userName,
+  raisedHands,
+  floatingReactions,
 }: VideoGridProps) {
   const remoteTracks = cameraTracks.filter(
     (t) => t.participant.identity !== localIdentity
@@ -109,6 +129,9 @@ export function VideoGrid({
                 <div className="absolute bottom-2 left-2 bg-slate-950/70 backdrop-blur-sm px-2 py-0.5 rounded text-[10px] text-white truncate max-w-[120px]">
                   {track.participant.name}
                 </div>
+                {raisedHands?.has(track.participant.identity) && (
+                  <RaisedHandBadge compact />
+                )}
               </div>
             ))}
           </div>
@@ -141,6 +164,9 @@ export function VideoGrid({
                   <div className="absolute bottom-3 left-3 bg-slate-950/70 backdrop-blur-sm px-2.5 py-1 rounded text-xs text-white">
                     {userName} (Self)
                   </div>
+                  {raisedHands?.has(
+                    localIdentity ?? selfTrack.participant.identity
+                  ) && <RaisedHandBadge />}
                 </div>
               )}
             </div>
@@ -172,6 +198,9 @@ export function VideoGrid({
                       <MicOff className="h-3 w-3 text-red-500 ml-1 flex-shrink-0" />
                     )}
                   </div>
+                  {raisedHands?.has(track.participant.identity) && (
+                    <RaisedHandBadge />
+                  )}
                 </div>
               ))}
             </div>
@@ -191,8 +220,28 @@ export function VideoGrid({
               <div className="absolute bottom-1.5 left-1.5 sm:bottom-2 sm:left-2 bg-slate-950/80 backdrop-blur-sm px-1.5 sm:px-2 py-0.5 rounded text-[10px] text-white truncate max-w-[calc(100%-0.75rem)]">
                 {userName} (Self)
               </div>
+              {raisedHands?.has(
+                localIdentity ?? selfTrack.participant.identity
+              ) && <RaisedHandBadge compact />}
             </div>
           )}
+        </div>
+      )}
+
+      {floatingReactions && floatingReactions.length > 0 && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-2 max-w-[90%]"
+        >
+          {floatingReactions.map((reaction) => (
+            <div
+              key={reaction.id}
+              className="flex items-center gap-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 px-3 py-1.5 text-xs font-medium text-slate-100 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-2 duration-200"
+            >
+              <span className="text-base leading-none">{reaction.emoji}</span>
+              <span>{reaction.senderName}</span>
+            </div>
+          ))}
         </div>
       )}
     </div>

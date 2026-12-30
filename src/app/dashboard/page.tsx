@@ -2,10 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
-import { Calendar, Video, Clock, ChevronRight, VideoOff, History, Play } from "lucide-react";
+import { Calendar, Video, Clock, ChevronRight, VideoOff, History } from "lucide-react";
 import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
 import NewMeetingButton from "@/components/NewMeetingButton";
+import RecordingActions from "@/components/RecordingActions";
 import ScheduleModal from "@/components/ScheduleModal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 export const revalidate = 0; // Disable caching to ensure fresh DB records are always loaded
 
 export default async function DashboardPage() {
-  const { userId } = auth();
+  const { userId } = await auth();
   if (!userId) {
     redirect("/sign-in");
   }
@@ -71,7 +72,6 @@ export default async function DashboardPage() {
             Hi, <span className="text-white font-medium">{user.name}</span>
           </span>
           <UserButton
-            afterSignOutUrl="/"
             appearance={{
               elements: {
                 avatarBox: "h-9 w-9 border border-slate-800",
@@ -213,16 +213,11 @@ export default async function DashboardPage() {
                       <div className="flex items-center gap-2">
                         {room.recordings && room.recordings.length > 0 ? (
                           room.recordings.map((recording) => (
-                            <a
+                            <RecordingActions
                               key={recording.id}
-                              href={`/api/recordings/${recording.id}/url`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold border border-emerald-500/20 transition-colors"
-                            >
-                              <Play className="h-3 w-3" />
-                              View Recording
-                            </a>
+                              recordingId={recording.id}
+                              roomName={room.name || "Meeting"}
+                            />
                           ))
                         ) : (
                           <span className="text-xs text-slate-500 italic">No recording available</span>

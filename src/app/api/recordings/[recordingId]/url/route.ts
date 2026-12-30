@@ -1,14 +1,13 @@
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
+import { getPresignedRecordingUrl } from "@/lib/r2";
 
 export async function GET(
-  _request: Request,
-  { params }: { params: { recordingId: string } }
+  request: Request,
+  { params }: { params: Promise<{ recordingId: string }> }
 ) {
   try {
     const user = await syncUser();
@@ -16,8 +15,10 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const { recordingId } = await params;
+
     const recording = await db.recording.findUnique({
-      where: { id: params.recordingId },
+      where: { id: recordingId },
       include: {
         room: {
           select: { hostId: true },
@@ -39,45 +40,12 @@ export async function GET(
       );
     }
 
-    const r2AccountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID;
-    const r2AccessKey = process.env.CLOUDFLARE_R2_ACCESS_KEY;
-    const r2SecretKey = process.env.CLOUDFLARE_R2_SECRET_KEY;
-    const r2Bucket = process.env.CLOUDFLARE_R2_BUCKET_NAME;
+    const presignedUrl = await getPresignedRecordingUrl(recording.r2Url);
 
-    if (!r2AccountId || !r2AccessKey || !r2SecretKey || !r2Bucket) {
-      return NextResponse.json(
-        { error: "Cloudflare R2 is not fully configured" },
-        { status: 500 }
-      );
+    const { searchParams } = new URL(request.url);
+    if (searchParams.get("mode") === "json") {
+      return NextResponse.json({ url: presignedUrl });
     }
-
-    let objectKey = recording.r2Url;
-    if (objectKey.startsWith("https://")) {
-      const parsedUrl = new URL(objectKey);
-      objectKey = parsedUrl.pathname.replace(/^\/+/, "");
-      const bucketPrefix = `${r2Bucket}/`;
-      if (objectKey.startsWith(bucketPrefix)) {
-        objectKey = objectKey.slice(bucketPrefix.length);
-      }
-    }
-
-    const s3 = new S3Client({
-      region: "auto",
-      endpoint: `https://${r2AccountId}.r2.cloudflarestorage.com`,
-      credentials: {
-        accessKeyId: r2AccessKey,
-        secretAccessKey: r2SecretKey,
-      },
-    });
-
-    const presignedUrl = await getSignedUrl(
-      s3,
-      new GetObjectCommand({
-        Bucket: r2Bucket,
-        Key: objectKey,
-      }),
-      { expiresIn: 300 }
-    );
 
     return NextResponse.redirect(presignedUrl);
   } catch (error: unknown) {
