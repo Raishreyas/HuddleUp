@@ -2,8 +2,19 @@ export const dynamic = "force-dynamic";
 
 
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
+
+const patchRoomSchema = z
+  .object({
+    lobbyEnabled: z.boolean().optional(),
+    isLocked: z.boolean().optional(),
+  })
+  .refine(
+    (d) => d.lobbyEnabled !== undefined || d.isLocked !== undefined,
+    { message: "At least one field is required" }
+  );
 
 export async function GET(
   request: Request,
@@ -24,6 +35,8 @@ export async function GET(
         name: true,
         hostId: true,
         status: true,
+        lobbyEnabled: true,
+        isLocked: true,
         recordings: {
           where: { endedAt: null },
           select: { id: true },
@@ -75,6 +88,8 @@ export async function GET(
         name: room.name,
         hostId: room.hostId,
         status: room.status,
+        lobbyEnabled: room.lobbyEnabled,
+        isLocked: room.isLocked,
         isHost: true,
         currentUserStatus: currentUserParticipant?.status || null,
         admitted,
@@ -98,6 +113,8 @@ export async function GET(
       id: room.id,
       name: room.name,
       status: room.status,
+      lobbyEnabled: room.lobbyEnabled,
+      isLocked: room.isLocked,
       isHost: false,
       currentUserStatus: currentUserParticipant?.status || null,
       activeRecordingId,
@@ -105,6 +122,59 @@ export async function GET(
     });
   } catch (error) {
     console.error("Error fetching room details:", error);
+    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await syncUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const parsed = patchRoomSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
+
+    const { id: roomId } = await params;
+
+    const room = await db.room.findUnique({
+      where: { id: roomId },
+      select: { id: true, hostId: true },
+    });
+
+    if (!room) {
+      return NextResponse.json({ error: "Room not found" }, { status: 404 });
+    }
+
+    if (room.hostId !== user.clerkId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const updated = await db.room.update({
+      where: { id: roomId },
+      data: parsed.data,
+      select: { id: true, lobbyEnabled: true, isLocked: true },
+    });
+
+    return NextResponse.json(updated);
+  } catch (error) {
+    console.error("Error updating room settings:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

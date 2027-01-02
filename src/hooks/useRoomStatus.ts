@@ -21,6 +21,8 @@ export function useRoomStatus({
   const [lobbyRequests, setLobbyRequests] = useState<LobbyRequest[]>([]);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [lobbyEnabled, setLobbyEnabled] = useState(true);
+  const [isLocked, setIsLocked] = useState(false);
 
   const onRoomEndedRef = useRef(onRoomEnded);
   const onBreakoutEndedByPollRef = useRef(onBreakoutEndedByPoll);
@@ -52,6 +54,13 @@ export function useRoomStatus({
         } else {
           setIsRecording(false);
           setRecordingId(null);
+        }
+
+        if (typeof data.lobbyEnabled === "boolean") {
+          setLobbyEnabled(data.lobbyEnabled);
+        }
+        if (typeof data.isLocked === "boolean") {
+          setIsLocked(data.isLocked);
         }
 
         if (isHost && Array.isArray(data.waiting)) {
@@ -91,5 +100,9 @@ export function useRoomStatus({
     setIsRecording,
     recordingId,
     setRecordingId,
+    lobbyEnabled,
+    setLobbyEnabled,
+    isLocked,
+    setIsLocked,
   };
 }

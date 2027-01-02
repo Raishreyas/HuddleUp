@@ -29,12 +29,14 @@ enum RoomStatus {
 }
 
 model Room {
-  id          String   @id @default(uuid())
-  name        String
-  hostId      String
-  scheduledAt DateTime?
-  status      RoomStatus @default(waiting)
-  createdAt   DateTime @default(now())
+  id           String     @id @default(uuid())
+  name         String
+  hostId       String
+  scheduledAt  DateTime?
+  status       RoomStatus @default(waiting)
+  lobbyEnabled Boolean    @default(true)
+  isLocked     Boolean    @default(false)
+  createdAt    DateTime   @default(now())
 
   // Relations
   host        User            @relation("HostRooms", fields: [hostId], references: [clerkId])

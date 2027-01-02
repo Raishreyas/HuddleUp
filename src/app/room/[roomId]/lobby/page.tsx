@@ -3,14 +3,17 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldAlert, Video, ArrowLeft } from "lucide-react";
+import { Loader2, ShieldAlert, Video, ArrowLeft, Lock } from "lucide-react";
+import { useUser } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
+import { PreJoinPreview } from "@/components/PreJoinPreview";
 
 export default function LobbyPage() {
   const router = useRouter();
   const { roomId } = useParams() as { roomId: string };
+  const { user } = useUser();
 
-  const [status, setStatus] = useState<"checking" | "waiting" | "denied" | "ended" | "error">("checking");
+  const [status, setStatus] = useState<"checking" | "waiting" | "denied" | "locked" | "ended" | "error">("checking");
   const [roomName, setRoomName] = useState("");
 
   useEffect(() => {
@@ -27,6 +30,10 @@ export default function LobbyPage() {
         if (!joinRes.ok) {
           if (joinRes.status === 403) {
             setStatus("denied");
+            return;
+          }
+          if (joinRes.status === 423) {
+            setStatus("locked");
             return;
           }
           if (joinRes.status === 410) {
@@ -144,6 +151,25 @@ export default function LobbyPage() {
     );
   }
 
+  if (status === "locked") {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 text-slate-50 p-6">
+        <div className="p-4 bg-amber-500/10 rounded-full mb-4">
+          <Lock className="h-12 w-12 text-amber-500" />
+        </div>
+        <h1 className="text-2xl font-bold mb-2">Room Locked</h1>
+        <p className="text-slate-400 mb-6 text-center max-w-sm">
+          The host has locked this meeting and is not accepting new participants right now.
+        </p>
+        <Link href="/dashboard" className="w-full max-w-xs">
+          <Button className="w-full bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-100 flex items-center justify-center gap-2">
+            <ArrowLeft className="h-4 w-4" /> Return to Dashboard
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
   if (status === "denied") {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 text-slate-50 p-6">
@@ -168,7 +194,7 @@ export default function LobbyPage() {
       {/* Visual background lights */}
       <div className="absolute top-1/4 left-1/4 w-[40%] h-[40%] bg-blue-500/5 blur-[120px] rounded-full pointer-events-none" />
       
-      <div className="w-full max-w-md p-8 rounded-3xl border border-slate-900 bg-slate-900/40 backdrop-blur-md text-center space-y-6 z-10 flex flex-col items-center">
+      <div className="w-full max-w-lg p-8 rounded-3xl border border-slate-900 bg-slate-900/40 backdrop-blur-md text-center space-y-6 z-10 flex flex-col items-center">
         <div className="p-4 bg-blue-600/10 rounded-2xl w-fit">
           <Video className="h-8 w-8 text-blue-500" />
         </div>
@@ -180,9 +206,14 @@ export default function LobbyPage() {
           <p className="text-sm text-slate-400">Waiting for host to admit you...</p>
         </div>
 
-        <div className="flex flex-col items-center justify-center py-6">
-          <Loader2 className="h-12 w-12 text-blue-500 animate-spin mb-4" />
-          <p className="text-xs text-slate-500 max-w-[240px]">
+        <PreJoinPreview
+          roomId={roomId}
+          userName={user?.fullName || user?.firstName || "Guest"}
+        />
+
+        <div className="flex flex-col items-center justify-center py-2">
+          <Loader2 className="h-8 w-8 text-blue-500 animate-spin mb-3" />
+          <p className="text-xs text-slate-500 max-w-[260px]">
             You will automatically enter the room as soon as the host approves your request.
           </p>
         </div>

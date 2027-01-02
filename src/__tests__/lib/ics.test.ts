@@ -139,4 +139,30 @@ describe("generateIcs", () => {
       }),
     ).toThrow(/startAt/);
   });
+
+  it("defaults SEQUENCE to 0 and supports METHOD:CANCEL, STATUS:CANCELLED, and custom SEQUENCE", () => {
+    const defaultLines = unfoldIcs(generateIcs(baseInput))
+      .split("\r\n")
+      .filter(Boolean);
+    expect(defaultLines).toContain("METHOD:REQUEST");
+    expect(defaultLines).toContain("STATUS:CONFIRMED");
+    expect(defaultLines).toContain("SEQUENCE:0");
+
+    const cancelLines = unfoldIcs(
+      generateIcs({
+        ...baseInput,
+        method: "CANCEL",
+        status: "CANCELLED",
+        sequence: 2,
+      }),
+    )
+      .split("\r\n")
+      .filter(Boolean);
+
+    expect(cancelLines).toContain("METHOD:CANCEL");
+    expect(cancelLines).toContain("STATUS:CANCELLED");
+    expect(cancelLines).toContain("SEQUENCE:2");
+    expect(cancelLines).not.toContain("METHOD:REQUEST");
+    expect(cancelLines).not.toContain("STATUS:CONFIRMED");
+  });
 });

@@ -175,4 +175,58 @@ describe("sendMeetingInvites", () => {
       failedEmails: ["a@example.com", "b@example.com"],
     });
   });
+
+  it("supports kind: 'update' with Updated subject, Join Meeting CTA, and method=REQUEST", async () => {
+    process.env.RESEND_API_KEY = "re_test_123";
+    mockSend.mockResolvedValue({ data: { id: "msg_upd" }, error: null });
+
+    const result = await sendMeetingInvites({
+      ...baseInput,
+      inviteeEmails: ["a@example.com"],
+      kind: "update",
+    });
+
+    expect(result).toEqual({ status: "sent", sentCount: 1, failedEmails: [] });
+    expect(mockSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: "Updated: Design Review",
+        html: expect.stringContaining("Join Meeting"),
+        text: expect.stringContaining("Meeting updated: Design Review"),
+        attachments: [
+          {
+            filename: "invite.ics",
+            content: Buffer.from(baseInput.icsContent, "utf-8"),
+            contentType: "text/calendar; charset=utf-8; method=REQUEST",
+          },
+        ],
+      }),
+    );
+  });
+
+  it("supports kind: 'cancel' with Cancelled subject, omits Join Meeting CTA, and uses method=CANCEL", async () => {
+    process.env.RESEND_API_KEY = "re_test_123";
+    mockSend.mockResolvedValue({ data: { id: "msg_can" }, error: null });
+
+    const result = await sendMeetingInvites({
+      ...baseInput,
+      inviteeEmails: ["a@example.com"],
+      kind: "cancel",
+    });
+
+    expect(result).toEqual({ status: "sent", sentCount: 1, failedEmails: [] });
+    const payload = mockSend.mock.calls[0][0];
+    expect(payload.subject).toBe("Cancelled: Design Review");
+    expect(payload.html).toContain("This meeting has been cancelled: Design Review");
+    expect(payload.html).not.toContain("Join Meeting");
+    expect(payload.html).not.toContain(baseInput.joinUrl);
+    expect(payload.text).toContain("This meeting has been cancelled: Design Review");
+    expect(payload.text).not.toContain(baseInput.joinUrl);
+    expect(payload.attachments).toEqual([
+      {
+        filename: "invite.ics",
+        content: Buffer.from(baseInput.icsContent, "utf-8"),
+        contentType: "text/calendar; charset=utf-8; method=CANCEL",
+      },
+    ]);
+  });
 });

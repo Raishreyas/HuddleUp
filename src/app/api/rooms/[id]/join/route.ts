@@ -36,6 +36,32 @@ export async function POST(
     // Check if user is host
     const isHost = room.hostId === user.clerkId;
 
+    const existing = await db.participant.findUnique({
+      where: {
+        roomId_userId: {
+          roomId,
+          userId: user.clerkId,
+        },
+      },
+      select: { status: true },
+    });
+
+    if (!isHost && existing?.status === "denied") {
+      return NextResponse.json(
+        { error: "Access denied by host", status: "denied" },
+        { status: 403 }
+      );
+    }
+
+    if (!isHost && room.isLocked && existing?.status !== "admitted") {
+      return NextResponse.json(
+        { error: "Room is locked by the host", status: "locked" },
+        { status: 423 }
+      );
+    }
+
+    const targetStatus = room.lobbyEnabled ? "waiting" : "admitted";
+
     const participant = await db.participant.upsert({
       where: {
         roomId_userId: {
@@ -47,9 +73,13 @@ export async function POST(
         roomId,
         userId: user.clerkId,
         role: isHost ? "host" : "participant",
-        status: isHost ? "admitted" : "waiting",
+        status: isHost ? "admitted" : targetStatus,
       },
-      update: isHost ? { role: "host", status: "admitted" } : {},
+      update: isHost
+        ? { role: "host", status: "admitted" }
+        : !room.lobbyEnabled
+          ? { status: "admitted" }
+          : {},
     });
 
     if (!isHost && participant.status === "denied") {
@@ -57,6 +87,13 @@ export async function POST(
         { error: "Access denied by host", status: "denied" },
         { status: 403 }
       );
+    }
+
+    if (!isHost && !room.lobbyEnabled && room.status === "waiting") {
+      await db.room.update({
+        where: { id: roomId },
+        data: { status: "active" },
+      });
     }
 
     return NextResponse.json(participant);

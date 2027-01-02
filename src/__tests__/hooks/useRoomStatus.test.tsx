@@ -6,6 +6,8 @@ interface MockRoomResponse {
   status?: string;
   activeRecordingId?: string | null;
   activeBreakoutSessionId?: string | null;
+  lobbyEnabled?: boolean;
+  isLocked?: boolean;
   waiting?: Array<{ userId: string; user: { name: string } }>;
 }
 
@@ -206,5 +208,43 @@ describe("useRoomStatus", () => {
       await vi.advanceTimersByTimeAsync(4000);
     });
     expect(onBreakoutEndedByPoll).toHaveBeenCalledTimes(1);
+  });
+
+  it("initializes lobbyEnabled to true and isLocked to false, updates from polling, and supports setters", async () => {
+    const fetchMock = createFetchMock({
+      status: "active",
+      activeRecordingId: null,
+      lobbyEnabled: false,
+      isLocked: true,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() =>
+      useRoomStatus({
+        roomId: "room-controls",
+        isHost: false,
+        isBreakoutActive: false,
+        onRoomEnded: vi.fn(),
+        onBreakoutEndedByPoll: vi.fn(),
+      })
+    );
+
+    expect(result.current.lobbyEnabled).toBe(true);
+    expect(result.current.isLocked).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(result.current.lobbyEnabled).toBe(false);
+    expect(result.current.isLocked).toBe(true);
+
+    act(() => {
+      result.current.setLobbyEnabled(true);
+      result.current.setIsLocked(false);
+    });
+
+    expect(result.current.lobbyEnabled).toBe(true);
+    expect(result.current.isLocked).toBe(false);
   });
 });

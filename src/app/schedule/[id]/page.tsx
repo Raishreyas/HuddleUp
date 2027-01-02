@@ -6,6 +6,7 @@ import { Calendar, Clock, Users, ArrowLeft, Video, ExternalLink } from "lucide-r
 import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
 import CopyButton from "@/components/CopyButton";
+import ScheduleActions from "@/components/ScheduleActions";
 import { Button } from "@/components/ui/button";
 
 interface PageProps {
@@ -128,6 +129,22 @@ export default async function ScheduleDetailsPage({ params }: PageProps) {
                 </span>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* Host management actions */}
+        {schedule.hostId === user.clerkId && (
+          <div className="pt-2 border-t border-slate-900">
+            <ScheduleActions
+              schedule={{
+                id: schedule.id,
+                title: schedule.title,
+                startAt: schedule.startAt.toISOString(),
+                endAt: schedule.endAt.toISOString(),
+                inviteeEmails: schedule.inviteeEmails,
+              }}
+              redirectAfterDelete="/dashboard"
+            />
           </div>
         )}
 

@@ -14,6 +14,7 @@ vi.mock("@livekit/components-react", () => ({
 }));
 
 import { ControlBar } from "@/components/meeting/ControlBar";
+import { LobbySidebar } from "@/components/meeting/LobbySidebar";
 import { ParticipantsSidebar } from "@/components/meeting/ParticipantsSidebar";
 import { REACTION_EMOJIS } from "@/components/meeting/types";
 import { VideoGrid } from "@/components/meeting/VideoGrid";
@@ -200,6 +201,8 @@ describe("ControlBar", () => {
       unreadCount: 0,
       participantsOpen: false,
       participantCount: 1,
+      pollsOpen: false,
+      activePollCount: 0,
       isHost: false,
       lobbyOpen: false,
       lobbyCount: 0,
@@ -212,11 +215,13 @@ describe("ControlBar", () => {
       onToggleScreenShare: vi.fn(),
       onToggleChat: vi.fn(),
       onToggleParticipants: vi.fn(),
+      onTogglePolls: vi.fn(),
       onOpenBreakoutModal: vi.fn(),
       onToggleLobby: vi.fn(),
       onToggleRecording: vi.fn(),
       onToggleHandRaise: vi.fn(),
       onSendReaction: vi.fn(),
+      onOpenDeviceSettings: vi.fn(),
       onLeaveMeeting: vi.fn(),
     };
   }
@@ -225,10 +230,16 @@ describe("ControlBar", () => {
     const props = createDefaultProps();
     render(<ControlBar {...props} />);
 
-    expect(screen.getAllByRole("button")).toHaveLength(8);
+    expect(screen.getAllByRole("button")).toHaveLength(10);
+    expect(
+      screen.getByRole("button", { name: "Device settings" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /leave/i })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Participants" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Toggle polls" })
     ).toBeInTheDocument();
     expect(screen.queryByTitle("Breakout Rooms")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Lobby Queue")).not.toBeInTheDocument();
@@ -247,7 +258,7 @@ describe("ControlBar", () => {
     };
     render(<ControlBar {...props} />);
 
-    expect(screen.getAllByRole("button")).toHaveLength(11);
+    expect(screen.getAllByRole("button")).toHaveLength(13);
     expect(screen.getByTitle("Breakout Rooms")).toBeInTheDocument();
     expect(screen.getByTitle("Lobby Queue")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
@@ -267,9 +278,11 @@ describe("ControlBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share screen" }));
     fireEvent.click(screen.getByRole("button", { name: "Toggle chat" }));
     fireEvent.click(screen.getByRole("button", { name: "Participants" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle polls" }));
     fireEvent.click(screen.getByRole("button", { name: "Breakout rooms" }));
     fireEvent.click(screen.getByRole("button", { name: "Lobby queue" }));
     fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Device settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Leave meeting" }));
 
     expect(props.onToggleAudio).toHaveBeenCalledTimes(1);
@@ -277,9 +290,11 @@ describe("ControlBar", () => {
     expect(props.onToggleScreenShare).toHaveBeenCalledTimes(1);
     expect(props.onToggleChat).toHaveBeenCalledTimes(1);
     expect(props.onToggleParticipants).toHaveBeenCalledTimes(1);
+    expect(props.onTogglePolls).toHaveBeenCalledTimes(1);
     expect(props.onOpenBreakoutModal).toHaveBeenCalledTimes(1);
     expect(props.onToggleLobby).toHaveBeenCalledTimes(1);
     expect(props.onToggleRecording).toHaveBeenCalledTimes(1);
+    expect(props.onOpenDeviceSettings).toHaveBeenCalledTimes(1);
     expect(props.onLeaveMeeting).toHaveBeenCalledTimes(1);
   });
 
@@ -302,6 +317,9 @@ describe("ControlBar", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Participants" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Toggle polls" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Breakout rooms" })
@@ -389,6 +407,20 @@ describe("ControlBar", () => {
     render(<ControlBar {...props} />);
 
     expect(screen.getByLabelText("2 hands raised")).toHaveTextContent("2");
+  });
+
+  it("renders activePollCount badge when pollsOpen is false and activePollCount > 0", () => {
+    const props = {
+      ...createDefaultProps(),
+      pollsOpen: false,
+      activePollCount: 4,
+    };
+    const { rerender } = render(<ControlBar {...props} />);
+
+    expect(screen.getByText("4")).toBeInTheDocument();
+
+    rerender(<ControlBar {...props} pollsOpen={true} />);
+    expect(screen.queryByText("4")).not.toBeInTheDocument();
   });
 });
 
@@ -518,5 +550,77 @@ describe("ParticipantsSidebar", () => {
     expect(
       screen.queryByLabelText("Carol Muted hand raised")
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("LobbySidebar", () => {
+  it("renders Waiting Room and Lock Room switches with aria-checked and invokes toggle handlers", () => {
+    const onToggleLobbyEnabled = vi.fn();
+    const onToggleRoomLock = vi.fn();
+
+    render(
+      <LobbySidebar
+        lobbyRequests={[]}
+        onLobbyAction={vi.fn()}
+        onClose={vi.fn()}
+        lobbyEnabled={true}
+        isLocked={false}
+        onToggleLobbyEnabled={onToggleLobbyEnabled}
+        onToggleRoomLock={onToggleRoomLock}
+        onAdmitAll={vi.fn()}
+      />
+    );
+
+    const waitingRoomSwitch = screen.getByRole("switch", {
+      name: "Toggle waiting room",
+    });
+    const lockRoomSwitch = screen.getByRole("switch", {
+      name: "Toggle room lock",
+    });
+
+    expect(waitingRoomSwitch).toHaveAttribute("aria-checked", "true");
+    expect(lockRoomSwitch).toHaveAttribute("aria-checked", "false");
+
+    fireEvent.click(waitingRoomSwitch);
+    fireEvent.click(lockRoomSwitch);
+
+    expect(onToggleLobbyEnabled).toHaveBeenCalledTimes(1);
+    expect(onToggleRoomLock).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Admit All when lobbyRequests is empty and renders/invokes Admit All when requests exist", () => {
+    const onAdmitAll = vi.fn();
+
+    const { rerender } = render(
+      <LobbySidebar
+        lobbyRequests={[]}
+        onLobbyAction={vi.fn()}
+        onClose={vi.fn()}
+        onAdmitAll={onAdmitAll}
+      />
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /admit all/i })
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <LobbySidebar
+        lobbyRequests={[
+          { userId: "u-1", userName: "Alice" },
+          { userId: "u-2", userName: "Bob" },
+        ]}
+        onLobbyAction={vi.fn()}
+        onClose={vi.fn()}
+        onAdmitAll={onAdmitAll}
+      />
+    );
+
+    const admitAllButton = screen.getByRole("button", {
+      name: /admit all \(2\)/i,
+    });
+    expect(admitAllButton).toBeInTheDocument();
+    fireEvent.click(admitAllButton);
+    expect(onAdmitAll).toHaveBeenCalledTimes(1);
   });
 });

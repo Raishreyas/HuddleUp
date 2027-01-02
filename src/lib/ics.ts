@@ -8,6 +8,9 @@ export interface IcsEventInput {
   organizerName?: string | null;
   organizerEmail?: string | null;
   inviteeEmails: string[];
+  method?: "REQUEST" | "CANCEL";
+  status?: "CONFIRMED" | "CANCELLED";
+  sequence?: number;
 }
 
 const MAX_OCTETS_PER_LINE = 75;
@@ -99,6 +102,12 @@ export function generateIcs(input: IcsEventInput): string {
   const dtStamp = formatUtcTimestamp(new Date(), "dtStamp");
   const dtStart = formatUtcTimestamp(input.startAt, "startAt");
   const dtEnd = formatUtcTimestamp(input.endAt, "endAt");
+  const method = input.method ?? "REQUEST";
+  const status = input.status ?? "CONFIRMED";
+  const rawSequence = input.sequence ?? 0;
+  const sequence = Number.isFinite(rawSequence)
+    ? Math.max(0, Math.floor(rawSequence))
+    : 0;
 
   const trimmedDescription = input.description?.trim();
   const fullDescription = trimmedDescription
@@ -110,12 +119,13 @@ export function generateIcs(input: IcsEventInput): string {
     "VERSION:2.0",
     "PRODID:-//HuddleUp//Meeting Invite//EN",
     "CALSCALE:GREGORIAN",
-    "METHOD:REQUEST",
+    `METHOD:${method}`,
     "BEGIN:VEVENT",
     `UID:${uid}`,
     `DTSTAMP:${dtStamp}`,
     `DTSTART:${dtStart}`,
     `DTEND:${dtEnd}`,
+    `SEQUENCE:${sequence}`,
     `SUMMARY:${escapeIcsText(input.title)}`,
     `DESCRIPTION:${escapeIcsText(fullDescription)}`,
     `LOCATION:${escapeIcsText(joinUrl)}`,
@@ -143,7 +153,7 @@ export function generateIcs(input: IcsEventInput): string {
     }
   }
 
-  lines.push("STATUS:CONFIRMED", "END:VEVENT", "END:VCALENDAR");
+  lines.push(`STATUS:${status}`, "END:VEVENT", "END:VCALENDAR");
 
   const foldedLines = lines.flatMap(foldIcsLine);
   return `${foldedLines.join("\r\n")}\r\n`;

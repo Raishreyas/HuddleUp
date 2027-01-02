@@ -7,6 +7,7 @@ import { syncUser } from "@/lib/user";
 import { db } from "@/lib/db";
 import NewMeetingButton from "@/components/NewMeetingButton";
 import RecordingActions from "@/components/RecordingActions";
+import ScheduleActions from "@/components/ScheduleActions";
 import ScheduleModal from "@/components/ScheduleModal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -165,22 +166,34 @@ export default async function DashboardPage() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 pt-2 border-t border-slate-900">
-                          <Link
-                            href={`/schedule/${schedule.id}`}
-                            className="flex-1 text-center py-2 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs font-semibold text-slate-300 transition-colors"
-                          >
-                            Details & Link
-                          </Link>
-                          {schedule.roomId && (
+                        <div className="space-y-2 pt-2 border-t border-slate-900">
+                          <div className="flex items-center gap-2">
                             <Link
-                              href={`/room/${schedule.roomId}`}
-                              className="flex-1 text-center py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                              href={`/schedule/${schedule.id}`}
+                              className="flex-1 text-center py-2 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs font-semibold text-slate-300 transition-colors"
                             >
-                              Start Meeting
-                              <ChevronRight className="h-3.5 w-3.5" />
+                              Details & Link
                             </Link>
-                          )}
+                            {schedule.roomId && (
+                              <Link
+                                href={`/room/${schedule.roomId}`}
+                                className="flex-1 text-center py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition-colors flex items-center justify-center gap-1"
+                              >
+                                Start Meeting
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </Link>
+                            )}
+                          </div>
+                          <ScheduleActions
+                            schedule={{
+                              id: schedule.id,
+                              title: schedule.title,
+                              startAt: schedule.startAt.toISOString(),
+                              endAt: schedule.endAt.toISOString(),
+                              inviteeEmails: schedule.inviteeEmails,
+                            }}
+                            compact
+                          />
                         </div>
                       </div>
                     );

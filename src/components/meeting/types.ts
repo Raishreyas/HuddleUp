@@ -47,6 +47,22 @@ export interface FloatingReaction {
   emoji: string;
 }
 
+export interface PollOption {
+  id: string;
+  text: string;
+}
+
+export interface MeetingPoll {
+  id: string;
+  question: string;
+  options: PollOption[];
+  /** Maps voterIdentity -> optionId */
+  votes: Record<string, string>;
+  isClosed: boolean;
+  createdAt: string;
+  createdBy: string;
+}
+
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";

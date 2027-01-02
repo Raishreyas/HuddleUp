@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  BarChart3,
   Hand,
   LayoutGrid,
   Loader2,
@@ -10,6 +11,7 @@ import {
   Mic,
   MicOff,
   Monitor,
+  Settings,
   Smile,
   Users,
   Users2,
@@ -34,16 +36,20 @@ interface ControlBarProps {
   recordingLoading: boolean;
   isHandRaised?: boolean;
   raisedHandCount?: number;
+  pollsOpen?: boolean;
+  activePollCount?: number;
   onToggleAudio: () => void;
   onToggleVideo: () => void;
   onToggleScreenShare: () => void;
   onToggleChat: () => void;
   onToggleParticipants: () => void;
+  onTogglePolls?: () => void;
   onOpenBreakoutModal: () => void;
   onToggleLobby: () => void;
   onToggleRecording: () => void;
   onToggleHandRaise?: () => void;
   onSendReaction?: (emoji: string) => void;
+  onOpenDeviceSettings?: () => void;
   onLeaveMeeting: () => void;
 }
 
@@ -62,16 +68,20 @@ export function ControlBar({
   recordingLoading,
   isHandRaised = false,
   raisedHandCount = 0,
+  pollsOpen = false,
+  activePollCount = 0,
   onToggleAudio,
   onToggleVideo,
   onToggleScreenShare,
   onToggleChat,
   onToggleParticipants,
+  onTogglePolls,
   onOpenBreakoutModal,
   onToggleLobby,
   onToggleRecording,
   onToggleHandRaise,
   onSendReaction,
+  onOpenDeviceSettings,
   onLeaveMeeting,
 }: ControlBarProps) {
   const [reactionsOpen, setReactionsOpen] = useState(false);
@@ -231,6 +241,27 @@ export function ControlBar({
           )}
         </Button>
 
+        {/* Polls Toggle */}
+        <Button
+          type="button"
+          onClick={onTogglePolls}
+          variant="ghost"
+          aria-label="Toggle polls"
+          title="Polls"
+          className={`h-11 w-11 rounded-xl p-0 transition-colors relative ${
+            pollsOpen
+              ? "bg-slate-800 text-slate-100"
+              : "bg-slate-850 hover:bg-slate-800 text-slate-100"
+          }`}
+        >
+          <BarChart3 className="h-5 w-5" />
+          {!pollsOpen && activePollCount > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 bg-blue-600 text-white rounded-full text-[10px] h-5 min-w-5 px-1 flex items-center justify-center font-bold">
+              {activePollCount}
+            </span>
+          )}
+        </Button>
+
         {/* Breakout Rooms Button (Host only) */}
         {isHost && (
           <Button
@@ -291,6 +322,18 @@ export function ControlBar({
             )}
           </Button>
         )}
+
+        {/* Device Settings */}
+        <Button
+          type="button"
+          onClick={onOpenDeviceSettings}
+          variant="ghost"
+          aria-label="Device settings"
+          title="Device settings"
+          className="h-11 w-11 rounded-xl p-0 bg-slate-850 hover:bg-slate-800 text-slate-100 transition-colors"
+        >
+          <Settings className="h-5 w-5" />
+        </Button>
 
         {/* Leave Meeting */}
         <Button

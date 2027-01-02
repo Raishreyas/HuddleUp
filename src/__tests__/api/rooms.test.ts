@@ -13,9 +13,13 @@ interface MockRoom {
   name: string;
   hostId: string;
   status: string;
+  lobbyEnabled?: boolean;
+  isLocked?: boolean;
 }
 
 interface MockRoomDetails extends MockRoom {
+  lobbyEnabled: boolean;
+  isLocked: boolean;
   recordings: Array<{ id: string }>;
   breakouts: Array<{ id: string }>;
 }
@@ -37,6 +41,13 @@ const mocks = vi.hoisted(() => ({
   syncUser: vi.fn<() => Promise<MockUser | null>>(),
   roomCreate: vi.fn<(args: unknown) => Promise<MockRoom>>(),
   roomFindUnique: vi.fn<(args: unknown) => Promise<MockRoomDetails | null>>(),
+  roomUpdate: vi.fn<
+    (args: unknown) => Promise<{
+      id: string;
+      lobbyEnabled: boolean;
+      isLocked: boolean;
+    }>
+  >(),
   participantCreate: vi.fn<(args: unknown) => Promise<MockParticipant>>(),
   participantFindMany: vi.fn<(args: unknown) => Promise<MockParticipant[]>>(),
   participantFindUnique: vi.fn<
@@ -53,6 +64,7 @@ vi.mock("@/lib/db", () => ({
     room: {
       create: mocks.roomCreate,
       findUnique: mocks.roomFindUnique,
+      update: mocks.roomUpdate,
     },
     participant: {
       create: mocks.participantCreate,
@@ -63,7 +75,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { POST as createRoom } from "@/app/api/rooms/route";
-import { GET as getRoom } from "@/app/api/rooms/[id]/route";
+import { GET as getRoom, PATCH as patchRoom } from "@/app/api/rooms/[id]/route";
 
 const hostUser: MockUser = {
   id: "user_db_1",
@@ -260,6 +272,8 @@ describe("GET /api/rooms/[id]", () => {
       name: "Design Review",
       hostId: hostUser.clerkId,
       status: "active",
+      lobbyEnabled: true,
+      isLocked: false,
       recordings: [{ id: "rec_1" }],
       breakouts: [{ id: "brk_1" }],
     });
@@ -295,6 +309,8 @@ describe("GET /api/rooms/[id]", () => {
       name: "Design Review",
       hostId: hostUser.clerkId,
       status: "active",
+      lobbyEnabled: true,
+      isLocked: false,
       isHost: true,
       currentUserStatus: "admitted",
       admitted: [hostParticipant],
@@ -312,6 +328,8 @@ describe("GET /api/rooms/[id]", () => {
       name: "Design Review",
       hostId: hostUser.clerkId,
       status: "active",
+      lobbyEnabled: true,
+      isLocked: false,
       recordings: [],
       breakouts: [],
     });
@@ -326,6 +344,8 @@ describe("GET /api/rooms/[id]", () => {
       id: "room_1",
       name: "Design Review",
       status: "active",
+      lobbyEnabled: true,
+      isLocked: false,
       isHost: false,
       currentUserStatus: "admitted",
       activeRecordingId: null,
@@ -344,5 +364,155 @@ describe("GET /api/rooms/[id]", () => {
       select: { status: true },
     });
     expect(mocks.participantFindMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /api/rooms/[id]", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 401 when unauthenticated", async () => {
+    mocks.syncUser.mockResolvedValue(null);
+
+    const req = new Request("http://localhost/api/rooms/room_1", {
+      method: "PATCH",
+      body: JSON.stringify({ isLocked: true }),
+    });
+    const res = await patchRoom(req, {
+      params: Promise.resolve({ id: "room_1" }),
+    });
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "Unauthorized" });
+  });
+
+  it("returns 400 on invalid JSON body", async () => {
+    mocks.syncUser.mockResolvedValue(hostUser);
+
+    const req = new Request("http://localhost/api/rooms/room_1", {
+      method: "PATCH",
+      body: "{bad-json",
+    });
+    const res = await patchRoom(req, {
+      params: Promise.resolve({ id: "room_1" }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid JSON body" });
+    expect(mocks.roomUpdate).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when payload has invalid field types", async () => {
+    mocks.syncUser.mockResolvedValue(hostUser);
+
+    const req = new Request("http://localhost/api/rooms/room_1", {
+      method: "PATCH",
+      body: JSON.stringify({ isLocked: "yes" }),
+    });
+    const res = await patchRoom(req, {
+      params: Promise.resolve({ id: "room_1" }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid request body" });
+    expect(mocks.roomUpdate).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when payload is an empty object", async () => {
+    mocks.syncUser.mockResolvedValue(hostUser);
+
+    const req = new Request("http://localhost/api/rooms/room_1", {
+      method: "PATCH",
+      body: JSON.stringify({}),
+    });
+    const res = await patchRoom(req, {
+      params: Promise.resolve({ id: "room_1" }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid request body" });
+    expect(mocks.roomUpdate).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when room does not exist", async () => {
+    mocks.syncUser.mockResolvedValue(hostUser);
+    mocks.roomFindUnique.mockResolvedValue(null);
+
+    const req = new Request("http://localhost/api/rooms/missing", {
+      method: "PATCH",
+      body: JSON.stringify({ isLocked: true }),
+    });
+    const res = await patchRoom(req, {
+      params: Promise.resolve({ id: "missing" }),
+    });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Room not found" });
+  });
+
+  it("returns 403 when called by a non-host", async () => {
+    mocks.syncUser.mockResolvedValue(guestUser);
+    mocks.roomFindUnique.mockResolvedValue({
+      id: "room_1",
+      name: "Design Review",
+      hostId: hostUser.clerkId,
+      status: "active",
+      lobbyEnabled: true,
+      isLocked: false,
+      recordings: [],
+      breakouts: [],
+    });
+
+    const req = new Request("http://localhost/api/rooms/room_1", {
+      method: "PATCH",
+      body: JSON.stringify({ isLocked: true }),
+    });
+    const res = await patchRoom(req, {
+      params: Promise.resolve({ id: "room_1" }),
+    });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "Forbidden" });
+    expect(mocks.roomUpdate).not.toHaveBeenCalled();
+  });
+
+  it("updates lobbyEnabled and isLocked when called by the host", async () => {
+    mocks.syncUser.mockResolvedValue(hostUser);
+    mocks.roomFindUnique.mockResolvedValue({
+      id: "room_1",
+      name: "Design Review",
+      hostId: hostUser.clerkId,
+      status: "active",
+      lobbyEnabled: true,
+      isLocked: false,
+      recordings: [],
+      breakouts: [],
+    });
+    mocks.roomUpdate.mockResolvedValue({
+      id: "room_1",
+      lobbyEnabled: false,
+      isLocked: true,
+    });
+
+    const req = new Request("http://localhost/api/rooms/room_1", {
+      method: "PATCH",
+      body: JSON.stringify({ lobbyEnabled: false, isLocked: true }),
+    });
+    const res = await patchRoom(req, {
+      params: Promise.resolve({ id: "room_1" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: "room_1",
+      lobbyEnabled: false,
+      isLocked: true,
+    });
+    expect(mocks.roomUpdate).toHaveBeenCalledWith({
+      where: { id: "room_1" },
+      data: { lobbyEnabled: false, isLocked: true },
+      select: { id: true, lobbyEnabled: true, isLocked: true },
+    });
   });
 });

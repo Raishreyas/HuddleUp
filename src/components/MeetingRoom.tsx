@@ -11,7 +11,7 @@ import {
   useTracks,
 } from "@livekit/components-react";
 import { RoomEvent, Track } from "livekit-client";
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
 import { useMeetingChat } from "@/hooks/useMeetingChat";
@@ -21,13 +21,46 @@ import { ControlBar } from "@/components/meeting/ControlBar";
 import { ChatSidebar } from "@/components/meeting/ChatSidebar";
 import { LobbySidebar } from "@/components/meeting/LobbySidebar";
 import { ParticipantsSidebar } from "@/components/meeting/ParticipantsSidebar";
+import { PollsSidebar } from "@/components/meeting/PollsSidebar";
 import { BreakoutModal } from "@/components/meeting/BreakoutModal";
 import { BroadcastModal } from "@/components/meeting/BroadcastModal";
+import { DeviceSettingsModal } from "@/components/meeting/DeviceSettingsModal";
+import { getDevicePrefs } from "@/lib/device-prefs";
 import type {
   BreakoutRoomConfig,
   BreakoutTokenTarget,
   FloatingReaction,
+  MeetingPoll,
 } from "@/components/meeting/types";
+
+function isValidMeetingPoll(value: unknown): value is MeetingPoll {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (
+    typeof candidate.id !== "string" ||
+    !candidate.id ||
+    typeof candidate.question !== "string" ||
+    !candidate.question ||
+    !Array.isArray(candidate.options)
+  ) {
+    return false;
+  }
+  const validOptions = candidate.options.every(
+    (opt) =>
+      opt &&
+      typeof opt === "object" &&
+      typeof (opt as Record<string, unknown>).id === "string" &&
+      typeof (opt as Record<string, unknown>).text === "string"
+  );
+  if (!validOptions) return false;
+  if (
+    candidate.votes !== undefined &&
+    (candidate.votes === null || typeof candidate.votes !== "object")
+  ) {
+    return false;
+  }
+  return true;
+}
 
 interface MeetingRoomProps {
   roomId: string;
@@ -47,6 +80,7 @@ export default function MeetingRoom({
   const [token, setToken] = useState<string | null>(null);
   const [wsUrl, setWsUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [devicePrefs] = useState(() => getDevicePrefs(roomId));
   const isIntentionalSwitchRef = useRef(false);
 
   const fetchToken = useCallback(
@@ -110,8 +144,20 @@ export default function MeetingRoom({
       token={token}
       serverUrl={wsUrl}
       connect={true}
-      video={true}
-      audio={true}
+      video={
+        devicePrefs.videoEnabled
+          ? devicePrefs.videoDeviceId
+            ? { deviceId: devicePrefs.videoDeviceId }
+            : true
+          : false
+      }
+      audio={
+        devicePrefs.audioEnabled
+          ? devicePrefs.audioDeviceId
+            ? { deviceId: devicePrefs.audioDeviceId }
+            : true
+          : false
+      }
       onDisconnected={() => {
         if (isIntentionalSwitchRef.current) {
           isIntentionalSwitchRef.current = false;
@@ -171,6 +217,13 @@ function MeetingLayout({
   const [chatOpen, setChatOpen] = useState(false);
   const [lobbyOpen, setLobbyOpen] = useState(false);
   const [participantsOpen, setParticipantsOpen] = useState(false);
+  const [pollsOpen, setPollsOpen] = useState(false);
+  const [polls, setPolls] = useState<MeetingPoll[]>([]);
+  const pollsRef = useRef<MeetingPoll[]>(polls);
+
+  useEffect(() => {
+    pollsRef.current = polls;
+  }, [polls]);
   const [pendingParticipantAction, setPendingParticipantAction] = useState<
     string | null
   >(null);
@@ -189,7 +242,9 @@ function MeetingLayout({
   const [breakoutRoomName, setBreakoutRoomName] = useState("");
   const [broadcastMessage, setBroadcastMessage] = useState("");
   const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
+  const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
   const [recordingLoading, setRecordingLoading] = useState(false);
+  const [roomControlsPending, setRoomControlsPending] = useState(false);
   const [floatingReactions, setFloatingReactions] = useState<
     FloatingReaction[]
   >([]);
@@ -247,6 +302,10 @@ function MeetingLayout({
     setIsRecording,
     recordingId,
     setRecordingId,
+    lobbyEnabled,
+    setLobbyEnabled,
+    isLocked,
+    setIsLocked,
   } = useRoomStatus({
     roomId,
     isHost,
@@ -401,18 +460,162 @@ function MeetingLayout({
             description: data.content,
             variant: "default",
           });
+        } else if (
+          data.type === "poll_created" &&
+          isValidMeetingPoll(data.poll)
+        ) {
+          const incomingPoll: MeetingPoll = {
+            ...data.poll,
+            votes:
+              data.poll.votes && typeof data.poll.votes === "object"
+                ? { ...data.poll.votes }
+                : {},
+            isClosed: Boolean(data.poll.isClosed),
+            createdAt:
+              typeof data.poll.createdAt === "string"
+                ? data.poll.createdAt
+                : new Date().toISOString(),
+            createdBy:
+              typeof data.poll.createdBy === "string"
+                ? data.poll.createdBy
+                : participant?.identity || "",
+          };
+          setPolls((prev) => {
+            if (prev.some((p) => p.id === incomingPoll.id)) {
+              return prev;
+            }
+            return [incomingPoll, ...prev];
+          });
+          toast({
+            title: "New Poll",
+            description: incomingPoll.question,
+          });
+        } else if (
+          data.type === "poll_vote" &&
+          typeof data.pollId === "string" &&
+          typeof data.optionId === "string" &&
+          typeof data.voterIdentity === "string"
+        ) {
+          setPolls((prev) =>
+            prev.map((poll) => {
+              if (
+                poll.id !== data.pollId ||
+                poll.isClosed ||
+                poll.votes[data.voterIdentity] ||
+                !poll.options.some((o) => o.id === data.optionId)
+              ) {
+                return poll;
+              }
+              return {
+                ...poll,
+                votes: {
+                  ...poll.votes,
+                  [data.voterIdentity]: data.optionId,
+                },
+              };
+            })
+          );
+        } else if (
+          data.type === "poll_closed" &&
+          typeof data.pollId === "string"
+        ) {
+          setPolls((prev) =>
+            prev.map((poll) =>
+              poll.id === data.pollId ? { ...poll, isClosed: true } : poll
+            )
+          );
+        } else if (
+          data.type === "poll_sync" &&
+          Array.isArray(data.polls)
+        ) {
+          const validIncoming = data.polls.filter(isValidMeetingPoll);
+          if (validIncoming.length > 0) {
+            setPolls((prev) => {
+              const byId = new Map(prev.map((p) => [p.id, p]));
+              for (const incoming of validIncoming) {
+                const existing = byId.get(incoming.id);
+                if (!existing) {
+                  byId.set(incoming.id, {
+                    ...incoming,
+                    votes:
+                      incoming.votes && typeof incoming.votes === "object"
+                        ? { ...incoming.votes }
+                        : {},
+                    isClosed: Boolean(incoming.isClosed),
+                    createdAt:
+                      typeof incoming.createdAt === "string"
+                        ? incoming.createdAt
+                        : new Date().toISOString(),
+                    createdBy:
+                      typeof incoming.createdBy === "string"
+                        ? incoming.createdBy
+                        : "",
+                  });
+                } else {
+                  const mergedVotes = { ...existing.votes };
+                  if (incoming.votes && typeof incoming.votes === "object") {
+                    for (const [voter, optId] of Object.entries(
+                      incoming.votes
+                    )) {
+                      if (
+                        !mergedVotes[voter] &&
+                        typeof optId === "string" &&
+                        existing.options.some((o) => o.id === optId)
+                      ) {
+                        mergedVotes[voter] = optId;
+                      }
+                    }
+                  }
+                  byId.set(incoming.id, {
+                    ...existing,
+                    votes: mergedVotes,
+                    isClosed: existing.isClosed || Boolean(incoming.isClosed),
+                  });
+                }
+              }
+              return Array.from(byId.values());
+            });
+          }
         }
       } catch (err) {
         console.error("Data received parse error:", err);
       }
     };
 
+    const handleParticipantConnected = (participant: { identity?: string }) => {
+      if (!isHost || !participant.identity || pollsRef.current.length === 0) {
+        return;
+      }
+      const encoder = new TextEncoder();
+      const payload = encoder.encode(
+        JSON.stringify({
+          type: "poll_sync",
+          polls: pollsRef.current,
+        })
+      );
+      room.localParticipant
+        .publishData(payload, {
+          reliable: true,
+          destinationIdentities: [participant.identity],
+        })
+        .catch((err) => {
+          console.error("Failed to sync polls to participant:", err);
+        });
+    };
+
     room.on(RoomEvent.DataReceived, handleDataReceived);
+    if (isHost) {
+      room.on(RoomEvent.ParticipantConnected, handleParticipantConnected);
+    }
     return () => {
       room.off(RoomEvent.DataReceived, handleDataReceived);
+      if (isHost) {
+        room.off(RoomEvent.ParticipantConnected, handleParticipantConnected);
+      }
     };
   }, [
     room,
+    isHost,
     appendIncomingChatMessage,
     appendFloatingReaction,
     localParticipant?.identity,
@@ -487,6 +690,113 @@ function MeetingLayout({
         description: "Failed to perform lobby action.",
         variant: "destructive",
       });
+    }
+  };
+
+  const handleToggleLobbyEnabled = async () => {
+    if (!isHost || roomControlsPending) return;
+    const nextValue = !lobbyEnabled;
+    setRoomControlsPending(true);
+    try {
+      const response = await fetch(`/api/rooms/${roomId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lobbyEnabled: nextValue }),
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || "Failed to update waiting room");
+      }
+      const data = await response.json();
+      setLobbyEnabled(
+        typeof data.lobbyEnabled === "boolean" ? data.lobbyEnabled : nextValue
+      );
+      toast({
+        title: nextValue ? "Waiting Room Enabled" : "Waiting Room Disabled",
+        description: nextValue
+          ? "New participants will wait for host approval."
+          : "New participants can join directly.",
+        variant: "success",
+      });
+    } catch (err) {
+      console.error("Toggle lobby error:", err);
+      toast({
+        title: "Action Failed",
+        description:
+          err instanceof Error ? err.message : "Could not update waiting room.",
+        variant: "destructive",
+      });
+    } finally {
+      setRoomControlsPending(false);
+    }
+  };
+
+  const handleToggleRoomLock = async () => {
+    if (!isHost || roomControlsPending) return;
+    const nextValue = !isLocked;
+    setRoomControlsPending(true);
+    try {
+      const response = await fetch(`/api/rooms/${roomId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isLocked: nextValue }),
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || "Failed to update room lock");
+      }
+      const data = await response.json();
+      setIsLocked(
+        typeof data.isLocked === "boolean" ? data.isLocked : nextValue
+      );
+      toast({
+        title: nextValue ? "Room Locked" : "Room Unlocked",
+        description: nextValue
+          ? "New participants cannot join while the room is locked."
+          : "The room is now open to new participants.",
+        variant: "success",
+      });
+    } catch (err) {
+      console.error("Toggle room lock error:", err);
+      toast({
+        title: "Action Failed",
+        description:
+          err instanceof Error ? err.message : "Could not update room lock.",
+        variant: "destructive",
+      });
+    } finally {
+      setRoomControlsPending(false);
+    }
+  };
+
+  const handleAdmitAll = async () => {
+    if (!isHost || roomControlsPending || lobbyRequests.length === 0) return;
+    setRoomControlsPending(true);
+    try {
+      const response = await fetch(`/api/rooms/${roomId}/admit-all`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || "Failed to admit all participants");
+      }
+      const data = await response.json();
+      setLobbyRequests([]);
+      toast({
+        title: "All Participants Admitted",
+        description: `Admitted ${data.admittedCount ?? lobbyRequests.length} waiting participant(s).`,
+        variant: "success",
+      });
+    } catch (err) {
+      console.error("Admit all error:", err);
+      toast({
+        title: "Action Failed",
+        description:
+          err instanceof Error ? err.message : "Could not admit all participants.",
+        variant: "destructive",
+      });
+    } finally {
+      setRoomControlsPending(false);
     }
   };
 
@@ -815,6 +1125,105 @@ function MeetingLayout({
   const localIdentity = localParticipant?.identity || userId;
   const isHandRaised = raisedHands.has(localIdentity);
 
+  const handleCreatePoll = async (question: string, options: string[]) => {
+    const newPoll: MeetingPoll = {
+      id: crypto.randomUUID(),
+      question,
+      options: options.map((text) => ({
+        id: crypto.randomUUID(),
+        text,
+      })),
+      votes: {},
+      isClosed: false,
+      createdAt: new Date().toISOString(),
+      createdBy: localIdentity,
+    };
+    setPolls((prev) => [newPoll, ...prev]);
+    if (!room?.localParticipant) return;
+    try {
+      const encoder = new TextEncoder();
+      const payload = encoder.encode(
+        JSON.stringify({
+          type: "poll_created",
+          poll: newPoll,
+        })
+      );
+      await room.localParticipant.publishData(payload, { reliable: true });
+    } catch (err) {
+      console.error("Failed to publish poll_created:", err);
+    }
+  };
+
+  const handleVotePoll = async (pollId: string, optionId: string) => {
+    const targetPoll = pollsRef.current.find((p) => p.id === pollId);
+    if (
+      !targetPoll ||
+      targetPoll.isClosed ||
+      targetPoll.votes[localIdentity] ||
+      !targetPoll.options.some((o) => o.id === optionId)
+    ) {
+      return;
+    }
+
+    setPolls((prev) =>
+      prev.map((poll) => {
+        if (
+          poll.id !== pollId ||
+          poll.isClosed ||
+          poll.votes[localIdentity] ||
+          !poll.options.some((o) => o.id === optionId)
+        ) {
+          return poll;
+        }
+        return {
+          ...poll,
+          votes: {
+            ...poll.votes,
+            [localIdentity]: optionId,
+          },
+        };
+      })
+    );
+
+    if (!room?.localParticipant) return;
+    try {
+      const encoder = new TextEncoder();
+      const payload = encoder.encode(
+        JSON.stringify({
+          type: "poll_vote",
+          pollId,
+          optionId,
+          voterIdentity: localIdentity,
+        })
+      );
+      await room.localParticipant.publishData(payload, { reliable: true });
+    } catch (err) {
+      console.error("Failed to publish poll_vote:", err);
+    }
+  };
+
+  const handleClosePoll = async (pollId: string) => {
+    if (!isHost) return;
+    setPolls((prev) =>
+      prev.map((poll) =>
+        poll.id === pollId ? { ...poll, isClosed: true } : poll
+      )
+    );
+    if (!room?.localParticipant) return;
+    try {
+      const encoder = new TextEncoder();
+      const payload = encoder.encode(
+        JSON.stringify({
+          type: "poll_closed",
+          pollId,
+        })
+      );
+      await room.localParticipant.publishData(payload, { reliable: true });
+    } catch (err) {
+      console.error("Failed to publish poll_closed:", err);
+    }
+  };
+
   const handleLeaveMeeting = async () => {
     if (!confirm("Are you sure you want to leave this meeting?")) return;
 
@@ -861,6 +1270,15 @@ function MeetingLayout({
                   : "Breakout Active"}
               </Badge>
             )}
+            {isLocked && (
+              <Badge
+                variant="outline"
+                className="bg-amber-500/10 text-amber-400 border border-amber-500/30 text-xs flex items-center gap-1"
+              >
+                <Lock className="h-3 w-3" />
+                Locked
+              </Badge>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <Badge
@@ -890,6 +1308,8 @@ function MeetingLayout({
           unreadCount={unreadCount}
           participantsOpen={participantsOpen}
           participantCount={participants.length}
+          pollsOpen={pollsOpen}
+          activePollCount={polls.filter((p) => !p.isClosed).length}
           isHost={isHost}
           lobbyOpen={lobbyOpen}
           lobbyCount={lobbyRequests.length}
@@ -906,6 +1326,7 @@ function MeetingLayout({
               if (next) {
                 setLobbyOpen(false);
                 setParticipantsOpen(false);
+                setPollsOpen(false);
               }
               return next;
             });
@@ -916,6 +1337,18 @@ function MeetingLayout({
               const next = !prev;
               if (next) {
                 setChatOpen(false);
+                setLobbyOpen(false);
+                setPollsOpen(false);
+              }
+              return next;
+            });
+          }}
+          onTogglePolls={() => {
+            setPollsOpen((prev) => {
+              const next = !prev;
+              if (next) {
+                setChatOpen(false);
+                setParticipantsOpen(false);
                 setLobbyOpen(false);
               }
               return next;
@@ -928,6 +1361,7 @@ function MeetingLayout({
               if (next) {
                 setChatOpen(false);
                 setParticipantsOpen(false);
+                setPollsOpen(false);
               }
               return next;
             });
@@ -935,6 +1369,7 @@ function MeetingLayout({
           onToggleRecording={handleToggleRecording}
           onToggleHandRaise={handleToggleHandRaise}
           onSendReaction={handleSendReaction}
+          onOpenDeviceSettings={() => setDeviceSettingsOpen(true)}
           onLeaveMeeting={handleLeaveMeeting}
         />
       </div>
@@ -968,6 +1403,24 @@ function MeetingLayout({
           lobbyRequests={lobbyRequests}
           onLobbyAction={handleLobbyAction}
           onClose={() => setLobbyOpen(false)}
+          lobbyEnabled={lobbyEnabled}
+          isLocked={isLocked}
+          controlsPending={roomControlsPending}
+          onToggleLobbyEnabled={handleToggleLobbyEnabled}
+          onToggleRoomLock={handleToggleRoomLock}
+          onAdmitAll={handleAdmitAll}
+        />
+      )}
+
+      {pollsOpen && (
+        <PollsSidebar
+          polls={polls}
+          localIdentity={localIdentity}
+          isHost={isHost}
+          onCreatePoll={handleCreatePoll}
+          onVotePoll={handleVotePoll}
+          onClosePoll={handleClosePoll}
+          onClose={() => setPollsOpen(false)}
         />
       )}
 
@@ -992,6 +1445,12 @@ function MeetingLayout({
         broadcastMessage={broadcastMessage}
         onBroadcastMessageChange={setBroadcastMessage}
         onSendBroadcast={handleBroadcastMessage}
+      />
+
+      <DeviceSettingsModal
+        open={deviceSettingsOpen}
+        onOpenChange={setDeviceSettingsOpen}
+        roomId={roomId}
       />
     </div>
   );
